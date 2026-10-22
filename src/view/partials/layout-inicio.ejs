@@ -1,0 +1,32 @@
+<%# Estructura comun de las paginas con sesion: menu lateral + barra superior.
+    El menu (res.locals.menu) lo arma el servidor segun el rol y las areas del usuario. %>
+<div class="d-flex">
+  <nav class="sidebar py-3 d-flex flex-column">
+    <div class="px-3 mb-4 fw-bold d-flex align-items-center gap-2 marca">
+      <img src="/img/pompom.png" alt="" style="width: 34px; height: 34px; object-fit: contain;">
+      <span>Events and Snacks<br><small class="fw-normal">Pudding</small></span>
+    </div>
+
+    <% menu.forEach(op => {
+         const activo = op.ruta === '/' ? rutaActual === '/' : rutaActual.startsWith(op.ruta) %>
+      <a href="<%= op.ruta %>" class="<%= activo ? 'active' : '' %>">
+        <i class="bi <%= op.icono %>"></i> <%= op.titulo %>
+      </a>
+    <% }) %>
+
+    <a href="/logout" class="mt-auto"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</a>
+  </nav>
+
+  <div class="flex-grow-1">
+    <header class="navbar navbar-light border-bottom px-4 py-2">
+      <span class="navbar-text fw-semibold"><%= titulo %></span>
+      <div class="d-flex align-items-center gap-2">
+        <div class="avatar"><%= user.name.charAt(0).toUpperCase() %></div>
+        <div class="lh-sm">
+          <div><%= user.name %></div>
+          <small class="text-muted"><%= etiquetas.roles[user.role] %></small>
+        </div>
+      </div>
+    </header>
+
+    <main class="container-fluid p-4">

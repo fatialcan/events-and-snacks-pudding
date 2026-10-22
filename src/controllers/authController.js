@@ -2,104 +2,117 @@ const jwt = require('jsonwebtoken')
 const bcrypt = require('bcryptjs')
 const conexion = require('../database/db')
 const { promisify } = require('util')
+const { construirMenu } = require('../middlewares/authorization')
 
-//procedimiento para registrar un usuario
-exports.register = async (req, res) => {
-  try {
-    const name = req.body.name
-    const email = req.body.email
-    const password = req.body.password
-    console.log(name + "-" + email + "-" + password)
-    let passHash = await bcrypt.hash(password, 8)
+// Version con promesas del pool: permite usar await en lugar de callbacks
+const db = conexion.promise()
 
-    conexion.query('INSERT INTO users SET ?', { name: name, email: email, password: passHash }, (error, results) => {
-      if (error) {
-        console.log('ERROR AL INSERTAR:', error)
-        return res.send('Error: ' + error.message)
-      }
-      console.log('Insertado correctamente, id:', results.insertId)
-      res.redirect('/')
-    })
-  } catch (error) {
-    console.log(error)
-  }
+// Datos que se mandan a login.ejs para mostrar (o no) una alerta de SweetAlert
+function vistaLogin(res, alerta) {
+  return res.render('login', {
+    alert: Boolean(alerta),
+    alertTitle: alerta ? alerta.titulo : '',
+    alertMessage: alerta ? alerta.mensaje : '',
+    alertIcon: alerta ? alerta.icono : '',
+    alertShowConfirmButton: true,
+    timer: false,
+    ruta: 'login'
+  })
 }
 
+exports.mostrarLogin = (req, res) => vistaLogin(res, null)
+
+// Busca un usuario con su ROL (JOIN a roles) y sus AREAS (tabla user_areas).
+// Se usa en cada peticion protegida para tener los permisos actualizados.
+async function cargarUsuario(id) {
+  const [rows] = await db.query(
+    `SELECT u.id, u.name, u.email, u.phone, u.active, r.name AS role
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+      WHERE u.id = ?`,
+    [id]
+  )
+  if (rows.length === 0) return null
+
+  const user = rows[0]
+  const [areas] = await db.query(
+    `SELECT a.name
+       FROM user_areas ua
+       JOIN areas a ON a.id = ua.area_id
+      WHERE ua.user_id = ?`,
+    [id]
+  )
+  user.areas = areas.map((a) => a.name)
+  return user
+}
+
+
+// Inicio de sesion 
 exports.login = async (req, res) => {
-  try {
-    const email = req.body.email
-    const password = req.body.password
+  const email = (req.body.email || '').trim()
+  const password = req.body.password || ''
 
-    if (!email || !password) {
-      res.render('login', {
-        alert: true,
-        alertTitle: "Advertencia",
-        alertMessage: "Ingrese un correo y contraseña",
-        alertIcon: 'info',
-        alertShowConfirmButton: true,
-        timer: false,
-        ruta: 'login'
-      })
-    } else {
-      conexion.query('SELECT * FROM users WHERE email = ?', [email], async (error, results) => {
-        if (error || results.length === 0 || !(await bcrypt.compare(password, results[0].password))) {
-          res.render('login', {
-            alert: true,
-            alertTitle: "Error",
-            alertMessage: "Usuario y/o contraseña incorrectos",
-            alertIcon: 'error',
-            alertShowConfirmButton: true,
-            timer: false,
-            ruta: 'login'
-          })
-        } else {
-          const id = results[0].id
-          const token = jwt.sign({ id: id }, process.env.JWT_SECRETO, {
-            expiresIn: process.env.JWT_TIEMPO_EXPIRA
-          })
-          console.log("TOKEN: " + token + " para el usuario: " + email)
-
-          const cookiesOptions = {
-            expires: new Date(Date.now() + Number(process.env.JWT_COOKIE_EXPIRES) * 24 * 60 * 60 * 1000),
-            httpOnly: true
-          }
-
-          res.cookie('jwt', token, cookiesOptions)
-          res.redirect('/')
-        }
-      })
-    }
-  } catch (error) {
-    console.log(error)
+  if (!email || !password) {
+    return vistaLogin(res, { titulo: 'Advertencia', mensaje: 'Ingresa tu correo y contraseña', icono: 'info' })
   }
+
+  const [rows] = await db.query('SELECT id, password, active FROM users WHERE email = ?', [email])
+
+  // Mismo mensaje si el correo no existe o la contraseña no coincide:
+  // asi no se le revela a un intruso que correos estan registrados
+  if (rows.length === 0 || !(await bcrypt.compare(password, rows[0].password))) {
+    return vistaLogin(res, { titulo: 'Error', mensaje: 'Usuario y/o contraseña incorrectos', icono: 'error' })
+  }
+
+  // un usuario desactivado conserva su historial pero ya no puede entrar
+  if (rows[0].active !== 1) {
+    return vistaLogin(res, { titulo: 'Cuenta desactivada', mensaje: 'Tu usuario está desactivado. Contacta al administrador.', icono: 'warning' })
+  }
+
+  // El token solo guarda el id. Rol y areas se leen de la BD en cada peticion.
+  const token = jwt.sign({ id: rows[0].id }, process.env.JWT_SECRETO, {
+    expiresIn: process.env.JWT_TIEMPO_EXPIRA
+  })
+
+  res.cookie('jwt', token, {
+    expires: new Date(Date.now() + Number(process.env.JWT_COOKIE_EXPIRES) * 24 * 60 * 60 * 1000),
+    httpOnly: true,     // JavaScript del navegador no puede leer la cookie
+    sameSite: 'lax'     // no se envia desde formularios de otros sitios
+  })
+  return res.redirect('/')
 }
 
-// autenticacion del usuario para acceder a las rutas privadas
+
+// Middleware: ¿hay una sesion valida? (protege todas las rutas privadas)
 exports.isAuthenticated = async (req, res, next) => {
-  if (req.cookies.jwt) {
-    try {
-      const decodificada = await promisify(jwt.verify)(req.cookies.jwt, process.env.JWT_SECRETO)
-      conexion.query('SELECT * FROM users WHERE id = ?', [decodificada.id], (error, results) => {
-        if (error || !results || results.length === 0) {
-          return res.redirect('/login')
-        }
-        req.user = results[0]
-        return next()
-      })
-    } catch (error) {
-      console.log(error)
+  if (!req.cookies.jwt) return res.redirect('/login')
+
+  try {
+    const decodificada = await promisify(jwt.verify)(req.cookies.jwt, process.env.JWT_SECRETO)
+    const user = await cargarUsuario(decodificada.id)
+
+    // Si el admin lo desactivo mientras tenia la sesion abierta, se le saca
+    if (!user || user.active !== 1) {
+      res.clearCookie('jwt')
       return res.redirect('/login')
     }
-  } else {
-    res.redirect('/login')
+
+    req.user = user
+    // res.locals queda disponible en TODAS las vistas sin pasarlo a mano
+    res.locals.user = user
+    res.locals.menu = construirMenu(user)
+    res.locals.rutaActual = req.path
+    return next()
+  } catch (error) {
+    // Token vencido o alterado
+    res.clearCookie('jwt')
+    return res.redirect('/login')
   }
 }
 
-// cerrar sesion del usuario
+
+// Cierre de sesion 
 exports.logout = (req, res) => {
   res.clearCookie('jwt')
   return res.redirect('/login')
 }
-
-
-

@@ -120,3 +120,14 @@ body {
 .auth-body a:hover {
   color: var(--color-cafe-oscuro);
 }
+
+/* ===== Sprint 1: menu por rol, insignias y modulos ===== */
+.sidebar { width: 230px; }
+.sidebar .marca { color: var(--color-amarillo-claro); line-height: 1.1; }
+.badge-rol { background-color: var(--color-cafe); color: #fff; }
+.badge-area { background-color: var(--color-amarillo-claro); color: var(--color-cafe-oscuro); margin-right: 2px; }
+.fila-inactiva td { color: #9a9a9a; }
+.card-modulo { color: var(--color-cafe-oscuro); transition: transform .15s; }
+.card-modulo:hover { transform: translateY(-3px); }
+.btn-outline-success { color: #2F6B4F; border-color: #7cc6a0; }
+.btn-outline-success:hover { background-color: #A8E8C6; border-color: #A8E8C6; color: #2F6B4F; }
