@@ -13,9 +13,10 @@ const app = express()
 app.set('view engine', 'ejs')
 app.set('views', path.join(__dirname, 'view'))
 
-app.use(express.static(path.join(__dirname, 'public')))
-app.use(express.urlencoded({ extended: true }))
-app.use(express.json())
+// Middleware: se ejecuta en TODAS las rutas, antes de los controladores
+app.use(express.static(path.join(__dirname, 'public')))  // ¿pidió un .css o .png? 
+app.use(express.urlencoded({ extended: true }))          // no hay formulario ?
+app.use(express.json())                                  // req.cookies = {}  ?
 app.use(cookieParser())
 
 // Valores por defecto para las vistas (las que no tienen sesion, como login)
@@ -31,7 +32,7 @@ app.use((req, res, next) => {
   next()
 })
 
-app.use('/', router)
+app.use('/', router) // pasa al router
 
 // 404: ninguna ruta coincidio
 app.use((req, res) => {

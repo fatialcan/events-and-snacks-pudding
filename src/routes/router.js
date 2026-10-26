@@ -13,7 +13,7 @@ router.post('/login', authController.login)
 router.get('/logout', authController.logout)
 
 
-// Inicio: todos los usuarios con sesion
+// Inicio: todos los usuarios con sesion, pero primero se valida que tengan sesion (isAuthenticated)
 router.get('/', isAuthenticated, (req, res) => res.render('index'))
 
 
@@ -26,9 +26,8 @@ router.get('/usuarios/agregar', soloAdmin, usersController.mostrarAgregar)
 router.post('/usuarios/agregar', soloAdmin, usersController.agregar)
 router.get('/usuarios/editar/:id', soloAdmin, usersController.mostrarEditar)
 router.post('/usuarios/editar/:id', soloAdmin, usersController.actualizar)
-// Se activan en el paso 5, cuando exista el nuevo usersController:
-// router.post('/usuarios/:id/desactivar', soloAdmin, usersController.desactivar)
-// router.post('/usuarios/:id/activar', soloAdmin, usersController.activar)
+router.post('/usuarios/:id/desactivar', soloAdmin, usersController.desactivar)
+router.post('/usuarios/:id/activar', soloAdmin, usersController.activar)
 
 
 // Modulos de los siguientes sprints. Por ahora muestran una pantalla

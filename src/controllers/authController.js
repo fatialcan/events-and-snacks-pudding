@@ -20,12 +20,14 @@ function vistaLogin(res, alerta) {
   })
 }
 
+// mostrar login llama a vistaLogin con alerta = null (no hay mensaje)
 exports.mostrarLogin = (req, res) => vistaLogin(res, null)
 
 // Busca un usuario con su ROL (JOIN a roles) y sus AREAS (tabla user_areas).
 // Se usa en cada peticion protegida para tener los permisos actualizados.
 async function cargarUsuario(id) {
   const [rows] = await db.query(
+    // consulta 1: para traer el usuario con su rol (JOIN a roles)
     `SELECT u.id, u.name, u.email, u.phone, u.active, r.name AS role
        FROM users u
        JOIN roles r ON r.id = u.role_id
@@ -33,9 +35,10 @@ async function cargarUsuario(id) {
     [id]
   )
   if (rows.length === 0) return null
-
+  // el row
   const user = rows[0]
   const [areas] = await db.query(
+    // consulta 2: para traer las areas del usuario (JOIN a user_areas y areas)
     `SELECT a.name
        FROM user_areas ua
        JOIN areas a ON a.id = ua.area_id
@@ -56,6 +59,7 @@ exports.login = async (req, res) => {
     return vistaLogin(res, { titulo: 'Advertencia', mensaje: 'Ingresa tu correo y contraseña', icono: 'info' })
   }
 
+  // consulta a la BD para ver si el correo existe y obtener su hash de contraseña
   const [rows] = await db.query('SELECT id, password, active FROM users WHERE email = ?', [email])
 
   // Mismo mensaje si el correo no existe o la contraseña no coincide:
@@ -69,7 +73,7 @@ exports.login = async (req, res) => {
     return vistaLogin(res, { titulo: 'Cuenta desactivada', mensaje: 'Tu usuario está desactivado. Contacta al administrador.', icono: 'warning' })
   }
 
-  // El token solo guarda el id. Rol y areas se leen de la BD en cada peticion.
+  // se crea el jafete, un token JWT que contiene el id del usuario y expira en el tiempo configurado
   const token = jwt.sign({ id: rows[0].id }, process.env.JWT_SECRETO, {
     expiresIn: process.env.JWT_TIEMPO_EXPIRA
   })
@@ -88,8 +92,9 @@ exports.isAuthenticated = async (req, res, next) => {
   if (!req.cookies.jwt) return res.redirect('/login')
 
   try {
+    // verifica que el token sea valido y no haya sido alterado (firma)
     const decodificada = await promisify(jwt.verify)(req.cookies.jwt, process.env.JWT_SECRETO)
-    const user = await cargarUsuario(decodificada.id)
+    const user = await cargarUsuario(decodificada.id) //aqui se ejecutan las dos consultas a la BD para traer el usuario con su rol y areas
 
     // Si el admin lo desactivo mientras tenia la sesion abierta, se le saca
     if (!user || user.active !== 1) {
@@ -98,7 +103,7 @@ exports.isAuthenticated = async (req, res, next) => {
     }
 
     req.user = user
-    // res.locals queda disponible en TODAS las vistas sin pasarlo a mano
+    // guarda en res.locals para que la vista pueda acceder a los datos del usuario y construir el menu
     res.locals.user = user
     res.locals.menu = construirMenu(user)
     res.locals.rutaActual = req.path

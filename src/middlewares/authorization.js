@@ -48,4 +48,5 @@ function construirMenu(user) {
   return opciones.filter((o) => o.visible)
 }
 
+// Exporta las funciones para que el router pueda usarlas
 module.exports = { tieneRol, tieneArea, requireRole, requireArea, construirMenu }

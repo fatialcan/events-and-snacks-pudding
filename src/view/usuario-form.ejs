@@ -1,0 +1,76 @@
+<%# Un solo formulario para registrar (HU-01) y editar (HU-02) %>
+<% const esNuevo = modo === 'agregar'
+   const titulo = esNuevo ? 'Registrar usuario' : 'Editar usuario'
+   const rolCajero = roles.find(r => r.name === 'cajero') %>
+<%- include('partials/head', { titulo }) %>
+<%- include('partials/layout-inicio', { titulo }) %>
+
+<div class="card shadow-sm p-4 mx-auto" style="max-width: 560px;">
+  <% if (errores.length > 0) { %>
+    <div class="alert alert-danger">
+      <ul class="mb-0">
+        <% errores.forEach(e => { %><li><%= e %></li><% }) %>
+      </ul>
+    </div>
+  <% } %>
+
+  <form method="POST" action="<%= esNuevo ? '/usuarios/agregar' : '/usuarios/editar/' + usuario.id %>" novalidate>
+    <div class="mb-3">
+      <label class="form-label">Nombre completo</label>
+      <input type="text" name="name" class="form-control" maxlength="100" required value="<%= usuario.name %>">
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Correo</label>
+      <input type="email" name="email" class="form-control" maxlength="150" required value="<%= usuario.email %>">
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Teléfono <span class="text-muted small">(opcional)</span></label>
+      <input type="tel" name="phone" class="form-control" maxlength="20" value="<%= usuario.phone || '' %>">
+    </div>
+    <div class="mb-3">
+      <label class="form-label"><%= esNuevo ? 'Contraseña' : 'Nueva contraseña' %></label>
+      <input type="password" name="password" class="form-control" minlength="6" <%= esNuevo ? 'required' : '' %>
+             placeholder="<%= esNuevo ? 'Mínimo 6 caracteres' : 'Déjala en blanco para no cambiarla' %>">
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label">Rol</label>
+      <select name="role_id" id="role_id" class="form-select" required>
+        <option value="">Selecciona un rol</option>
+        <% roles.forEach(r => { %>
+          <option value="<%= r.id %>" <%= Number(usuario.role_id) === r.id ? 'selected' : '' %>><%= etiquetas.roles[r.name] %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <%# Solo los cajeros tienen areas. El JavaScript oculta o muestra este bloque,
+        pero la regla real la valida el servidor. %>
+    <div class="mb-4" id="bloque-areas">
+      <label class="form-label">Áreas que puede operar</label>
+      <% areas.forEach(a => { %>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="areas" value="<%= a.id %>" id="area-<%= a.id %>"
+                 <%= usuario.areas.map(Number).includes(a.id) ? 'checked' : '' %>>
+          <label class="form-check-label" for="area-<%= a.id %>"><%= etiquetas.areas[a.name] %></label>
+        </div>
+      <% }) %>
+    </div>
+
+    <button type="submit" class="btn btn-primary w-100"><%= esNuevo ? 'Registrar' : 'Guardar cambios' %></button>
+    <a href="/usuarios" class="btn btn-outline-secondary w-100 mt-2">Cancelar</a>
+  </form>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  const selectRol = document.getElementById('role_id')
+  const bloqueAreas = document.getElementById('bloque-areas')
+  const idCajero = '<%= rolCajero ? rolCajero.id : "" %>'
+  function mostrarAreas() {
+    bloqueAreas.style.display = selectRol.value === idCajero ? 'block' : 'none'
+  }
+  selectRol.addEventListener('change', mostrarAreas)
+  mostrarAreas()
+</script>
+</body>
+</html>
