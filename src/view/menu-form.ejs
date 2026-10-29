@@ -1,0 +1,112 @@
+<%# Formulario compartido: agregar y editar platillo (modo = 'agregar' | 'editar') %>
+<% const esNuevo = modo === 'agregar'
+   const titulo = esNuevo ? 'Agregar platillo' : 'Editar platillo' %>
+<%- include('partials/head', { titulo }) %>
+<%- include('partials/layout-inicio', { titulo }) %>
+
+<div class="card shadow-sm p-4 mx-auto" style="max-width: 760px;">
+  <% if (errores.length > 0) { %>
+    <div class="alert alert-danger">
+      <ul class="mb-0">
+        <% errores.forEach(e => { %><li><%= e %></li><% }) %>
+      </ul>
+    </div>
+  <% } %>
+
+  <form method="POST" action="<%= esNuevo ? '/menu/agregar' : '/menu/editar/' + platillo.id %>" novalidate>
+    <div class="row g-3 mb-3">
+      <div class="col-md-8">
+        <label class="form-label">Nombre del platillo</label>
+        <input type="text" name="name" class="form-control" maxlength="100" required value="<%= platillo.name %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Precio</label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input type="text" inputmode="decimal" name="price" class="form-control" required
+                 placeholder="0.00" value="<%= platillo.price %>">
+        </div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Categoría</label>
+        <select name="category_id" class="form-select" required>
+          <option value="">Selecciona una categoría</option>
+          <%# Solo categorias activas (y la actual del platillo, aunque ya este inactiva) %>
+          <% categorias.filter(c => c.active || c.id === Number(platillo.category_id)).forEach(c => { %>
+            <option value="<%= c.id %>" <%= Number(platillo.category_id) === c.id ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Descripción <span class="text-muted small">(opcional)</span></label>
+        <input type="text" name="description" class="form-control" maxlength="255" value="<%= platillo.description || '' %>">
+      </div>
+    </div>
+
+    <%# ===== Ingredientes (HU-05): fijos o removibles ===== %>
+    <h6 class="mt-4"><i class="bi bi-basket2-fill"></i> Ingredientes</h6>
+    <p class="text-muted small mb-2">
+      Marca los que lleva el platillo. Si el cliente puede pedirlos "sin", deja marcado <em>Se puede quitar</em>;
+      si es fijo (como la carne), desmárcalo.
+      ¿Falta alguno? Agrégalo en <a href="/menu/catalogos">Catálogos</a>.
+    </p>
+    <div class="table-responsive mb-4">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width: 80px;">Lleva</th><th>Ingrediente</th><th>Se puede quitar</th></tr></thead>
+        <tbody>
+          <% if (ingredientes.length === 0) { %>
+            <tr><td colspan="3" class="text-muted">Aún no hay ingredientes en el catálogo</td></tr>
+          <% } %>
+          <% ingredientes.forEach(i => {
+               const sel = platillo.ingredientes[i.id]            // undefined = no lo lleva, 1 = removible, 0 = fijo
+               const lleva = sel !== undefined
+               const removible = lleva ? Number(sel) === 1 : true  // por defecto, removible %>
+            <tr>
+              <td><input class="form-check-input chk-lleva" type="checkbox" name="ingredientes" value="<%= i.id %>"
+                         id="ing-<%= i.id %>" <%= lleva ? 'checked' : '' %>></td>
+              <td><label for="ing-<%= i.id %>"><%= i.name %></label></td>
+              <td><input class="form-check-input chk-removible" type="checkbox" name="removible_<%= i.id %>" value="1"
+                         <%= removible ? 'checked' : '' %>></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <%# ===== Toppings (HU-05): con costo extra ===== %>
+    <h6><i class="bi bi-plus-circle-dotted"></i> Toppings disponibles</h6>
+    <p class="text-muted small mb-2">Extras con costo que el cliente puede agregar a este platillo.</p>
+    <div class="mb-4">
+      <% if (toppings.length === 0) { %>
+        <span class="text-muted small">Aún no hay toppings en el catálogo</span>
+      <% } %>
+      <% toppings.filter(t => t.active || platillo.toppings.includes(t.id)).forEach(t => { %>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="toppings" value="<%= t.id %>" id="top-<%= t.id %>"
+                 <%= platillo.toppings.includes(t.id) ? 'checked' : '' %>>
+          <label class="form-check-label" for="top-<%= t.id %>">
+            <%= t.name %> <span class="text-muted">(+$<%= Number(t.price).toFixed(2) %>)</span>
+            <% if (!t.active) { %><span class="badge text-bg-secondary">inactivo</span><% } %>
+          </label>
+        </div>
+      <% }) %>
+    </div>
+
+    <button type="submit" class="btn btn-primary w-100"><%= esNuevo ? 'Registrar platillo' : 'Guardar cambios' %></button>
+    <a href="/menu" class="btn btn-outline-secondary w-100 mt-2">Cancelar</a>
+  </form>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  // "Se puede quitar" solo tiene sentido si el platillo lleva el ingrediente.
+  // El servidor igual ignora el valor de los ingredientes que no se marcaron.
+  document.querySelectorAll('.chk-lleva').forEach(lleva => {
+    const removible = lleva.closest('tr').querySelector('.chk-removible')
+    const sincronizar = () => { removible.disabled = !lleva.checked }
+    lleva.addEventListener('change', sincronizar)
+    sincronizar()
+  })
+</script>
+</body>
+</html>

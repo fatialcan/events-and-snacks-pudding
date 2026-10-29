@@ -97,7 +97,7 @@ CREATE TABLE toppings (
   CONSTRAINT chk_toppings_price CHECK (price >= 0)
 );
 
--- Relacion N:M: que toppings admite cada platillo
+-- Relacion N:M: (muchos a muchos) que toppings admite cada platillo //HASTA AQUI SPRINT 2: MENU QUE ARMA EL ADMIN
 CREATE TABLE product_toppings (
   product_id  INT UNSIGNED NOT NULL,
   topping_id  INT UNSIGNED NOT NULL,
@@ -106,7 +106,7 @@ CREATE TABLE product_toppings (
   CONSTRAINT fk_pt_topping FOREIGN KEY (topping_id) REFERENCES toppings(id)
 );
 
--- Ofertas: precio especial por un lapso definido por el administrador
+-- Ofertas: precio especial por un lapso definido por el administrador // SPRINT 3: OFERTAS
 CREATE TABLE offers (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   product_id     INT UNSIGNED NOT NULL,

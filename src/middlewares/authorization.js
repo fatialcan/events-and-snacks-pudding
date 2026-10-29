@@ -40,6 +40,7 @@ function construirMenu(user) {
     { titulo: 'Inicio', icono: 'bi-house-door-fill', ruta: '/', visible: true },
     { titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') },
     { titulo: 'Caja comida rápida', icono: 'bi-cup-hot-fill', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
+    { titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
     { titulo: 'Renta de brincolines', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
     { titulo: 'Renta de espacios', icono: 'bi-house-heart-fill', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
     { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },

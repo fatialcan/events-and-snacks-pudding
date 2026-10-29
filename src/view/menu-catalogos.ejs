@@ -1,0 +1,117 @@
+<%- include('partials/head', { titulo: 'Catálogos del menú' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Catálogos del menú' }) %>
+
+<a href="/menu" class="btn btn-outline-secondary btn-sm mb-3"><i class="bi bi-arrow-left"></i> Volver al menú</a>
+
+<div class="row g-3">
+
+  <%# ===== Categorias ===== %>
+  <div class="col-lg-4">
+    <div class="card shadow-sm p-3 h-100">
+      <h6><i class="bi bi-tags-fill"></i> Categorías</h6>
+      <form method="POST" action="/menu/categorias/agregar" class="input-group input-group-sm mb-3">
+        <input type="text" name="name" class="form-control" maxlength="60" placeholder="Nueva categoría" required>
+        <button class="btn btn-success"><i class="bi bi-plus-lg"></i></button>
+      </form>
+      <ul class="list-group list-group-flush">
+        <% categorias.forEach(c => { %>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0 <%= c.active ? '' : 'fila-inactiva' %>">
+            <span><%= c.name %></span>
+            <form method="POST" action="/menu/categorias/<%= c.id %>/estado" class="d-inline">
+              <input type="hidden" name="active" value="<%= c.active ? 0 : 1 %>">
+              <button class="btn btn-sm <%= c.active ? 'btn-outline-danger' : 'btn-outline-success' %>">
+                <%= c.active ? 'Desactivar' : 'Activar' %>
+              </button>
+            </form>
+          </li>
+        <% }) %>
+        <% if (categorias.length === 0) { %><li class="list-group-item px-0 text-muted">Sin categorías</li><% } %>
+      </ul>
+    </div>
+  </div>
+
+  <%# ===== Ingredientes ===== %>
+  <div class="col-lg-4">
+    <div class="card shadow-sm p-3 h-100">
+      <h6><i class="bi bi-basket2-fill"></i> Ingredientes</h6>
+      <form method="POST" action="/menu/ingredientes/agregar" class="input-group input-group-sm mb-3">
+        <input type="text" name="name" class="form-control" maxlength="60" placeholder="Nuevo ingrediente" required>
+        <button class="btn btn-success"><i class="bi bi-plus-lg"></i></button>
+      </form>
+      <ul class="list-group list-group-flush">
+        <% ingredientes.forEach(i => { %>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <span><%= i.name %></span>
+            <form method="POST" action="/menu/ingredientes/<%= i.id %>/eliminar" class="d-inline form-eliminar"
+                  data-nombre="<%= i.name %>">
+              <button class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="bi bi-trash"></i></button>
+            </form>
+          </li>
+        <% }) %>
+        <% if (ingredientes.length === 0) { %><li class="list-group-item px-0 text-muted">Sin ingredientes</li><% } %>
+      </ul>
+    </div>
+  </div>
+
+  <%# ===== Toppings ===== %>
+  <div class="col-lg-4">
+    <div class="card shadow-sm p-3 h-100">
+      <h6><i class="bi bi-plus-circle-dotted"></i> Toppings (costo extra)</h6>
+      <form method="POST" action="/menu/toppings/agregar" class="row g-1 mb-3">
+        <div class="col-7"><input type="text" name="name" class="form-control form-control-sm" maxlength="60" placeholder="Nuevo topping" required></div>
+        <div class="col-3"><input type="text" inputmode="decimal" name="price" class="form-control form-control-sm" placeholder="$" required></div>
+        <div class="col-2"><button class="btn btn-success btn-sm w-100"><i class="bi bi-plus-lg"></i></button></div>
+      </form>
+      <ul class="list-group list-group-flush">
+        <% toppings.forEach(t => { %>
+          <li class="list-group-item px-0 <%= t.active ? '' : 'fila-inactiva' %>">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span><%= t.name %></span>
+              <form method="POST" action="/menu/toppings/<%= t.id %>/estado" class="d-inline">
+                <input type="hidden" name="active" value="<%= t.active ? 0 : 1 %>">
+                <button class="btn btn-sm <%= t.active ? 'btn-outline-danger' : 'btn-outline-success' %>">
+                  <%= t.active ? 'Desactivar' : 'Activar' %>
+                </button>
+              </form>
+            </div>
+            <form method="POST" action="/menu/toppings/<%= t.id %>/precio" class="input-group input-group-sm">
+              <span class="input-group-text">$</span>
+              <input type="text" inputmode="decimal" name="price" class="form-control" value="<%= Number(t.price).toFixed(2) %>">
+              <button class="btn btn-outline-primary">Guardar precio</button>
+            </form>
+          </li>
+        <% }) %>
+        <% if (toppings.length === 0) { %><li class="list-group-item px-0 text-muted">Sin toppings</li><% } %>
+      </ul>
+      <p class="text-muted small mt-3 mb-0">
+        El precio del topping es el mismo en todos los platillos. Cambiarlo no altera ventas anteriores.
+      </p>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  // Confirmacion antes de eliminar un ingrediente
+  document.querySelectorAll('.form-eliminar').forEach(form => {
+    form.addEventListener('submit', e => {
+      e.preventDefault()
+      Swal.fire({
+        icon: 'warning',
+        title: '¿Eliminar ingrediente?',
+        text: form.dataset.nombre + ' se borrará del catálogo (solo si ningún platillo lo usa).',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, eliminar',
+        cancelButtonText: 'Cancelar'
+      }).then(r => { if (r.isConfirmed) form.submit() })
+    })
+  })
+
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1500, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+</script>
+</body>
+</html>
