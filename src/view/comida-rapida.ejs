@@ -28,6 +28,11 @@
   .producto-card .flecha { position: absolute; top: 6px; right: 10px; color: var(--color-cafe); font-size: .8rem; }
   .tabla-comanda { font-size: .85rem; }
   .tabla-comanda th { color: var(--color-cafe-oscuro); }
+
+
+  .producto-card,
+  .cat-btn,
+  .card { border-radius: 0; }
 </style>
 
 <div class="row g-3">
@@ -250,11 +255,24 @@
                   <td><%= v.destino %></td>
                   <td><%= v.cliente %></td>
                   <td class="text-end"><%= v.total %></td>
-                  <td><span class="badge badge-rol"><%= v.estado %></span></td>
+                  <td>
+                    <span class="badge badge-rol"><%= v.estado %></span>
+                    <% if (v.solicitud === 'pendiente') { %>
+                      <div class="small text-warning-emphasis mt-1"><i class="bi bi-hourglass-split"></i> Cancelación solicitada</div>
+                    <% } else if (v.solicitud === 'rechazada') { %>
+                      <div class="small text-danger mt-1"><i class="bi bi-x-circle"></i> Cancelación rechazada<%= v.comentario ? ': ' + v.comentario : '' %></div>
+                    <% } %>
+                  </td>
                   <td class="text-end">
                     <a href="/comandas/<%= v.id %>/ticket.pdf" target="_blank" class="btn btn-sm btn-outline-primary">
                       <i class="bi bi-file-earmark-pdf"></i> Ticket
                     </a>
+
+                    <% if (v.puedeCancelar) { %>
+                      <button type="button" class="btn btn-sm btn-outline-danger btn-cancelar" data-id="<%= v.id %>">
+                        <i class="bi bi-x-octagon"></i> Solicitar cancelación
+                      </button>
+                    <% } %>
                   </td>
                 </tr>
               <% }) %>
@@ -516,6 +534,47 @@
       confirmButtonText: 'Nueva comanda',
       allowOutsideClick: false
     }).then(() => location.reload()) // recarga: comanda vacia y "Mis ultimas ventas" actualizadas
+  })
+
+  // ---------------- Solicitar cancelacion de una comanda Sprint 3 ----------------
+  document.querySelectorAll('.btn-cancelar').forEach(boton => {
+    boton.addEventListener('click', async () => {
+      // Se cierra el modal antes: una alerta encima de un modal de Bootstrap no deja escribir
+      bootstrap.Modal.getInstance(document.getElementById('modal-ultimas')).hide()
+
+      const r = await Swal.fire({
+        icon: 'warning',
+        title: 'Solicitar cancelación',
+        text: 'Comanda #' + String(boton.dataset.id).padStart(6, '0') + '. El administrador deberá aprobarla.',
+        input: 'text',
+        inputPlaceholder: 'Motivo de la cancelación',
+        inputAttributes: { maxlength: 255 },
+        showCancelButton: true,
+        confirmButtonText: 'Enviar solicitud',
+        cancelButtonText: 'Volver',
+        inputValidator: v => (!v || !v.trim()) ? 'Escribe el motivo' : null
+      })
+      if (!r.isConfirmed) return
+
+      let respuesta = null
+      try {
+        const resp = await fetch('/comandas/' + boton.dataset.id + '/solicitar-cancelacion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ motivo: r.value })
+        })
+        respuesta = await resp.json()
+      } catch (error) {
+        respuesta = null
+      }
+
+      if (!respuesta || !respuesta.ok) {
+        await Swal.fire({ icon: 'error', title: 'No se pudo enviar', text: respuesta ? respuesta.errores.join(' ') : 'Recarga la página e inténtalo de nuevo.' })
+      } else {
+        await Swal.fire({ icon: 'success', title: 'Solicitud enviada', text: 'Espera la respuesta del administrador.', timer: 1800, showConfirmButton: false })
+      }
+      location.reload()
+    })
   })
 
   dibujarCarrito()

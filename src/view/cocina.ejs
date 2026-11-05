@@ -1,0 +1,106 @@
+<%- include('partials/head', { titulo: 'Cocina' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Cocina' }) %>
+
+<style>
+  .comanda-card { border-left: 8px solid var(--color-cafe); }
+  .comanda-card.preparando { border-left-color: #f0a500; background: #fffaf0; }
+  .comanda-card.bloqueada { border-left-color: #dc3545; }
+  .comanda-card .folio { font-size: 1.15rem; font-weight: 700; color: var(--color-cafe-oscuro); }
+  .comanda-card .partida { font-size: 1.05rem; }
+  .comanda-card .sin { color: #b02a37; font-weight: 600; }
+  .turno { width: 34px; height: 34px; border-radius: 50%; background: var(--color-amarillo);
+           color: var(--color-cafe-oscuro); font-weight: 700; display: inline-flex;
+           align-items: center; justify-content: center; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"><i class="bi bi-fire"></i> Comandas por atender</h5>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="badge text-bg-secondary fs-6">Pendientes: <%= pendientes %></span>
+    <span class="badge text-bg-warning fs-6">En preparación: <%= enPreparacion %></span>
+    <small class="text-muted">Se actualiza sola cada 20 s</small>
+  </div>
+</div>
+
+<% if (comandas.length === 0) { %>
+  <div class="card shadow-sm p-5 text-center text-muted">
+    <i class="bi bi-cup-hot display-5"></i>
+    <p class="mt-2 mb-0">No hay comandas pendientes. ¡Buen trabajo!</p>
+  </div>
+<% } %>
+
+<div class="row g-3">
+  <%# El arreglo ya viene ordenado por llegada: la posicion en la fila es el turno %>
+  <% comandas.forEach((c, posicion) => { %>
+    <div class="col-md-6 col-xl-4">
+      <div class="card shadow-sm comanda-card h-100 p-3 <%= c.estado === 'en_preparacion' ? 'preparando' : '' %> <%= c.conSolicitud ? 'bloqueada' : '' %>">
+
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <div>
+            <div class="folio">#<%= String(c.id).padStart(6, '0') %> · <%= c.destino %></div>
+            <div class="text-muted small">
+              <i class="bi bi-person"></i> <%= c.cliente || 'Evento' %> ·
+              <i class="bi bi-clock"></i> Llegó <%= c.llegada %> (hace <%= c.esperaMin %> min)
+            </div>
+            <% if (c.entregaEvento) { %>
+              <div class="small"><i class="bi bi-calendar-event"></i> Entregar: <%= c.entregaEvento %></div>
+            <% } %>
+          </div>
+          <span class="turno" title="Posición en la fila"><%= posicion + 1 %></span>
+        </div>
+
+        <ul class="list-unstyled mb-3 flex-grow-1">
+          <% c.partidas.forEach(p => { %>
+            <li class="partida border-top pt-1 mt-1">
+              <strong><%= p.cantidad %> ×</strong> <%= p.nombre %>
+              <% if (p.quitados.length) { %>
+                <div class="sin small"><i class="bi bi-dash-circle"></i> SIN: <%= p.quitados.join(', ') %></div>
+              <% } %>
+              <% if (p.toppings.length) { %>
+                <div class="small text-muted"><i class="bi bi-plus-circle"></i> Extra: <%= p.toppings.join(', ') %></div>
+              <% } %>
+            </li>
+          <% }) %>
+        </ul>
+
+        <% if (c.conSolicitud) { %>
+          <div class="alert alert-danger py-2 small mb-2">
+            <i class="bi bi-exclamation-triangle-fill"></i> Cancelación solicitada: no la prepares hasta que el administrador responda.
+          </div>
+        <% } %>
+
+        <% if (c.estado === 'pendiente') { %>
+          <form method="POST" action="/cocina/<%= c.id %>/iniciar">
+            <button class="btn btn-primary w-100" <%= c.conSolicitud ? 'disabled' : '' %>>
+              <i class="bi bi-play-fill"></i> Empezar a preparar
+            </button>
+          </form>
+        <% } else { %>
+          <div class="small text-muted mb-2">
+            <i class="bi bi-person-badge"></i> La prepara <%= c.cocinero %>
+          </div>
+          <form method="POST" action="/cocina/<%= c.id %>/lista">
+            <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Marcar como lista</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  // Mensaje despues de una accion (llega desde el controlador por la URL)
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1500, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+
+  // La pantalla se recarga sola para ver comandas nuevas. Se quita ?ok= / ?error= de la URL
+  // para que el aviso no se repita en cada recarga, y no recarga si hay una alerta abierta.
+  history.replaceState(null, '', '/cocina')
+  setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
+</script>
+</body>
+</html>

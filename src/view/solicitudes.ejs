@@ -1,0 +1,106 @@
+<%- include('partials/head', { titulo: 'Solicitudes' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Solicitudes' }) %>
+
+<h5 class="mb-3"><i class="bi bi-clipboard-check-fill"></i> Solicitudes de cancelación pendientes</h5>
+
+<% if (pendientes.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted mb-4">
+    <i class="bi bi-check2-circle display-6"></i>
+    <p class="mt-2 mb-0">No hay solicitudes por revisar.</p>
+  </div>
+<% } %>
+
+<div class="row g-3 mb-4">
+  <% pendientes.forEach(s => { %>
+    <div class="col-md-6 col-xl-4">
+      <div class="card shadow-sm h-100 p-3">
+        <div class="fw-bold fs-5">#<%= String(s.comanda).padStart(6, '0') %> · <%= s.destino %></div>
+        <div class="text-muted small mb-2">
+          <i class="bi bi-person"></i> <%= s.cliente %> · Total <strong><%= s.total %></strong>
+        </div>
+        <div class="small mb-1"><strong>Motivo:</strong> <%= s.motivo %></div>
+        <div class="small text-muted mb-3">
+          Solicitó <%= s.solicitante %> · <%= s.fecha %>
+        </div>
+
+        <%# Un solo formulario por solicitud; los dos botones cambian la direccion con formaction %>
+        <form method="POST" class="mt-auto form-solicitud">
+          <input type="hidden" name="comentario" value="">
+          <div class="d-flex gap-2">
+            <button type="submit" formaction="/solicitudes/<%= s.id %>/aprobar" class="btn btn-success flex-grow-1 btn-aprobar">
+              <i class="bi bi-check-lg"></i> Aprobar
+            </button>
+            <button type="submit" formaction="/solicitudes/<%= s.id %>/rechazar" class="btn btn-outline-danger flex-grow-1 btn-rechazar">
+              <i class="bi bi-x-lg"></i> Rechazar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<h6 class="text-muted"><i class="bi bi-clock-history"></i> Últimas resueltas</h6>
+<div class="card shadow-sm p-3">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Comanda</th><th>Resultado</th><th>Motivo</th><th>Comentario</th><th>Solicitó</th><th>Resolvió</th><th>Fecha</th></tr></thead>
+      <tbody>
+        <% if (resueltas.length === 0) { %>
+          <tr><td colspan="7" class="text-center text-muted py-3">Todavía no hay solicitudes resueltas</td></tr>
+        <% } %>
+        <% resueltas.forEach(r => { %>
+          <tr>
+            <td>#<%= String(r.comanda).padStart(6, '0') %></td>
+            <td>
+              <% if (r.estado === 'aprobada') { %><span class="badge text-bg-success">Aprobada</span>
+              <% } else { %><span class="badge text-bg-danger">Rechazada</span><% } %>
+            </td>
+            <td><%= r.motivo %></td>
+            <td><%= r.comentario || '—' %></td>
+            <td><%= r.solicitante %></td>
+            <td><%= r.revisor || '—' %></td>
+            <td><%= r.fecha %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/solicitudes')
+
+  // Antes de enviar: confirmar la aprobacion o pedir el motivo del rechazo.
+  // event.submitter es el boton que se pulso (Aprobar o Rechazar).
+  document.querySelectorAll('.form-solicitud').forEach(form => {
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      const boton = e.submitter
+      const aprobar = boton.classList.contains('btn-aprobar')
+
+      const r = await Swal.fire(aprobar
+        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: 'La comanda quedará cancelada.',
+            showCancelButton: true, confirmButtonText: 'Sí, aprobar', cancelButtonText: 'Volver' }
+        : { icon: 'warning', title: 'Rechazar la solicitud', input: 'text', inputPlaceholder: 'Motivo del rechazo',
+            inputAttributes: { maxlength: 255 }, showCancelButton: true, confirmButtonText: 'Rechazar',
+            cancelButtonText: 'Volver',
+            inputValidator: v => (!v || !v.trim()) ? 'Escribe el motivo del rechazo' : null })
+
+      if (!r.isConfirmed) return
+      if (!aprobar) form.querySelector('[name=comentario]').value = r.value
+      // El formulario no sabe a donde ir (el destino esta en el formaction del boton),
+      // asi que se le asigna y se envia. form.submit() NO vuelve a disparar este evento.
+      form.setAttribute('action', boton.getAttribute('formaction'))
+      form.submit()
+    })
+  })
+</script>
+</body>
+</html>

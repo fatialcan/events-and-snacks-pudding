@@ -1,0 +1,75 @@
+<%- include('partials/head', { titulo: 'Entregas' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Entregas' }) %>
+
+<style>
+  .entrega-card { border-left: 8px solid #198754; }
+  .entrega-card .folio { font-size: 1.15rem; font-weight: 700; color: var(--color-cafe-oscuro); }
+  .entrega-card .destino { font-size: 1.6rem; font-weight: 800; color: var(--color-cafe-oscuro); line-height: 1.1; }
+  .entrega-card .partida { font-size: 1.05rem; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"><i class="bi bi-bag-check-fill"></i> Comandas listas para entregar</h5>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="badge text-bg-success fs-6">Listas: <%= comandas.length %></span>
+    <span class="badge text-bg-secondary fs-6">Aún en cocina: <%= enCocina %></span>
+    <small class="text-muted">Se actualiza sola cada 20 s</small>
+  </div>
+</div>
+
+<% if (comandas.length === 0) { %>
+  <div class="card shadow-sm p-5 text-center text-muted">
+    <i class="bi bi-bag-check display-5"></i>
+    <p class="mt-2 mb-0">No hay comandas listas por ahora.</p>
+  </div>
+<% } %>
+
+<div class="row g-3">
+  <% comandas.forEach(c => { %>
+    <div class="col-md-6 col-xl-4">
+      <div class="card shadow-sm entrega-card h-100 p-3">
+
+        <div class="mb-2">
+          <div class="destino">
+            <i class="bi <%= c.esMesa ? 'bi-geo-alt-fill' : 'bi-bag-fill' %>"></i> <%= c.destino %>
+          </div>
+          <div class="folio">#<%= String(c.id).padStart(6, '0') %> · <%= c.cliente %></div>
+          <div class="text-muted small">
+            <i class="bi bi-clock"></i> Lista desde <%= c.lista %> (hace <%= c.esperaMin %> min)
+          </div>
+        </div>
+
+        <ul class="list-unstyled mb-3 flex-grow-1">
+          <% c.partidas.forEach(p => { %>
+            <li class="partida border-top pt-1 mt-1">
+              <strong><%= p.cantidad %> ×</strong> <%= p.nombre %>
+              <% if (p.toppings.length) { %>
+                <div class="small text-muted"><i class="bi bi-plus-circle"></i> Extra: <%= p.toppings.join(', ') %></div>
+              <% } %>
+            </li>
+          <% }) %>
+        </ul>
+
+        <form method="POST" action="/entregas/<%= c.id %>/entregar">
+          <button class="btn btn-success w-100">
+            <i class="bi bi-check2-all"></i> <%= c.esMesa ? 'Entregada en mesa' : 'Entregada al cliente' %>
+          </button>
+        </form>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1500, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+
+  history.replaceState(null, '', '/entregas')
+  setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
+</script>
+</body>
+</html>

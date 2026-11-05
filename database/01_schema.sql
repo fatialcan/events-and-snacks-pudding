@@ -231,7 +231,7 @@ CREATE TABLE bouncer_bookings (
 
 
 -- =====================================================================
--- MODULO 3. COMANDAS                                 (Sprints 2 y 3)
+-- MODULO 3. COMANDAS                                 
 -- =====================================================================
 
 -- La comanda. type 'evento' = alimentos de un evento (event_id + deliver_at)

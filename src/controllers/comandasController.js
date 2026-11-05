@@ -93,6 +93,12 @@ exports.mostrar = async (req, res) => {
   // en orders: se calcula sumando partidas + toppings (por eso las subconsultas).
   const [ventas] = await db.query(
     `SELECT o.id, o.type, o.table_number, o.customer_name, o.status, o.created_at,
+            (SELECT ar.status FROM approval_requests ar
+              WHERE ar.order_id = o.id AND ar.type = 'cancelacion_comanda'
+              ORDER BY ar.id DESC LIMIT 1) AS solicitud_estado,
+            (SELECT ar.review_comment FROM approval_requests ar
+              WHERE ar.order_id = o.id AND ar.type = 'cancelacion_comanda'
+              ORDER BY ar.id DESC LIMIT 1) AS solicitud_comentario,
             (SELECT COALESCE(SUM(oi.quantity * (oi.unit_price + COALESCE(
                 (SELECT SUM(oit.price) FROM order_item_toppings oit WHERE oit.order_item_id = oi.id), 0))), 0)
                FROM order_items oi WHERE oi.order_id = o.id) AS total
@@ -108,7 +114,10 @@ exports.mostrar = async (req, res) => {
     destino: v.type === 'aqui' ? 'Mesa ' + v.table_number : 'Para llevar',
     cliente: v.customer_name,
     total: formatoDinero.format(Number(v.total)),
-    estado: ETIQUETAS_ESTADO[v.status]
+    estado: ETIQUETAS_ESTADO[v.status],
+    solicitud: v.solicitud_estado,
+    comentario: v.solicitud_comentario,
+    puedeCancelar: v.status === 'pendiente' && v.solicitud_estado !== 'pendiente'
   }))
 
   res.render('comida-rapida', { menu, categorias, ultimas })

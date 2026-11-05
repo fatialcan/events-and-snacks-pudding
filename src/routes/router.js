@@ -4,6 +4,9 @@ const authController = require('../controllers/authController')
 const usersController = require('../controllers/usersController')
 const menuController = require('../controllers/menuController')
 const comandasController = require('../controllers/comandasController')
+const cocinaController = require('../controllers/cocinaController')
+const entregasController = require('../controllers/entregasController')
+const solicitudesController = require('../controllers/SolicitudesController')
 const { requireRole, requireArea } = require('../middlewares/authorization')
 
 const { isAuthenticated } = authController
@@ -61,13 +64,27 @@ router.get('/caja/comida-rapida', cajaComida, comandasController.mostrar)
 router.post('/caja/comida-rapida/cobrar', cajaComida, comandasController.cobrar)
 router.get('/comandas/:id/ticket.pdf', cajaComida, comandasController.ticket)
 
+// sprint 3: solicitar cancelacion de comanda. Solo cajero de comida rapida puede solicitarla
+router.post('/comandas/:id/solicitar-cancelacion', cajaComida, solicitudesController.solicitarCancelacion)
+
+// Solicitudes de cancelación (HU-10): solo administrador
+router.get('/solicitudes', soloAdmin, solicitudesController.listar)
+router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar)
+router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
+
+const cocina = [isAuthenticated, requireRole('administrador', 'cocinero')]
+router.get('/cocina', cocina, cocinaController.mostrar)
+router.post('/cocina/:id/iniciar', cocina, cocinaController.iniciar)
+router.post('/cocina/:id/lista', cocina, cocinaController.lista)
+
+const mesero = [isAuthenticated, requireRole('administrador', 'mesero')]
+router.get('/entregas', mesero, entregasController.mostrar)
+router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
+
 router.get('/caja/brincolines', isAuthenticated, requireArea('brincolines'),
   modulo('Renta de brincolines', 'bi-balloon-fill', 4))
 router.get('/caja/espacios', isAuthenticated, requireArea('espacios'),
   modulo('Renta de espacios', 'bi-house-heart-fill', 5))
-router.get('/cocina', isAuthenticated, requireRole('administrador', 'cocinero'),
-  modulo('Cocina', 'bi-fire', 3))
-router.get('/entregas', isAuthenticated, requireRole('administrador', 'mesero'),
-  modulo('Entregas', 'bi-bag-check-fill', 3))
+
 
 module.exports = router
