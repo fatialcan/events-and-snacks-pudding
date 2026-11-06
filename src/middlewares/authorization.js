@@ -41,6 +41,7 @@ function construirMenu(user) {
     { titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') },
     { titulo: 'Caja comida rápida', icono: 'bi-cup-hot-fill', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
     { titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
     { titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
     { titulo: 'Renta de brincolines', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
     { titulo: 'Renta de espacios', icono: 'bi-house-heart-fill', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },

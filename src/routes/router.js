@@ -7,6 +7,7 @@ const comandasController = require('../controllers/comandasController')
 const cocinaController = require('../controllers/cocinaController')
 const entregasController = require('../controllers/entregasController')
 const solicitudesController = require('../controllers/SolicitudesController')
+const ofertasController = require('../controllers/ofertasController')
 const { requireRole, requireArea } = require('../middlewares/authorization')
 
 const { isAuthenticated } = authController
@@ -42,6 +43,12 @@ router.get('/menu/editar/:id', soloAdmin, menuController.mostrarEditar)
 router.post('/menu/editar/:id', soloAdmin, menuController.actualizar)
 router.post('/menu/:id/desactivar', soloAdmin, menuController.desactivar)
 router.post('/menu/:id/activar', soloAdmin, menuController.activar)
+
+// Ofertas y platillos de temporada: solo administrador
+router.get('/ofertas', soloAdmin, ofertasController.listar)
+router.post('/ofertas/agregar', soloAdmin, ofertasController.agregar)
+router.post('/ofertas/:id/desactivar', soloAdmin, ofertasController.desactivar)
+router.post('/ofertas/:id/activar', soloAdmin, ofertasController.activar)
 
 // Catalogos del menu: categorias, ingredientes y toppings
 router.get('/menu/catalogos', soloAdmin, menuController.catalogos)

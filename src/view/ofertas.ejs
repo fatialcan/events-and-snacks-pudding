@@ -1,0 +1,152 @@
+<%- include('partials/head', { titulo: 'Ofertas y temporada' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Ofertas y temporada' }) %>
+
+<%# Colores de la etiqueta de estado, para ofertas y para temporada %>
+<% const etiquetaEstado = {
+     vigente: ['text-bg-success', 'Vigente'],
+     programada: ['text-bg-info', 'Programada'],
+     terminada: ['text-bg-secondary', 'Terminada'],
+     desactivada: ['text-bg-dark', 'Desactivada']
+   } %>
+
+<div class="row g-3">
+
+  <%# =============== Nueva oferta =============== %>
+  <div class="col-lg-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="mb-3"><i class="bi bi-tag-fill"></i> Nueva oferta</h6>
+      <form method="POST" action="/ofertas/agregar" novalidate>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Platillo</label>
+          <select name="product_id" class="form-select form-select-sm" required>
+            <option value="">Selecciona un platillo</option>
+            <% platillos.forEach(p => { %>
+              <option value="<%= p.id %>"><%= p.nombre %> (<%= p.categoria %>) · <%= p.precio %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Precio especial</label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text">$</span>
+            <input type="text" inputmode="decimal" name="special_price" class="form-control" placeholder="0.00" required>
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label small mb-1">Desde</label>
+            <input type="date" name="start_date" class="form-control form-control-sm" min="<%= hoy %>" value="<%= hoy %>" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-1">Hasta</label>
+            <input type="date" name="end_date" class="form-control form-control-sm" min="<%= hoy %>" required>
+          </div>
+        </div>
+        <button class="btn btn-primary w-100"><i class="bi bi-plus-circle-fill"></i> Programar oferta</button>
+        <div class="form-text mt-2">
+          La oferta se aplica sola en caja solo entre esas fechas (incluyendo ambos días).
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%# =============== Lista de ofertas =============== %>
+  <div class="col-lg-8">
+    <div class="card shadow-sm p-3 mb-3">
+      <h6 class="mb-3"><i class="bi bi-tags-fill"></i> Ofertas</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr><th>Platillo</th><th class="text-end">Normal</th><th class="text-end">Oferta</th><th>Vigencia</th><th>Estado</th><th class="text-end">Acción</th></tr>
+          </thead>
+          <tbody>
+            <% if (ofertas.length === 0) { %>
+              <tr><td colspan="6" class="text-center text-muted py-3">Todavía no hay ofertas</td></tr>
+            <% } %>
+            <% ofertas.forEach(o => { %>
+              <tr class="<%= o.estado === 'vigente' || o.estado === 'programada' ? '' : 'fila-inactiva' %>">
+                <td class="fw-semibold"><%= o.platillo %></td>
+                <td class="text-end"><s><%= o.precioNormal %></s></td>
+                <td class="text-end fw-bold"><%= o.precioEspecial %></td>
+                <td class="small"><%= o.desde %> → <%= o.hasta %></td>
+                <td><span class="badge <%= etiquetaEstado[o.estado][0] %>"><%= etiquetaEstado[o.estado][1] %></span></td>
+                <td class="text-end text-nowrap">
+                  <% if (o.activa) { %>
+                    <form method="POST" action="/ofertas/<%= o.id %>/desactivar" class="d-inline form-estado"
+                          data-nombre="<%= o.platillo %>" data-accion="desactivar">
+                      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Desactivar</button>
+                    </form>
+                  <% } else if (o.estado !== 'terminada') { %>
+                    <form method="POST" action="/ofertas/<%= o.id %>/activar" class="d-inline">
+                      <button class="btn btn-sm btn-outline-success"><i class="bi bi-check-circle"></i> Activar</button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%# =============== Platillos de temporada (solo lectura; las fechas se editan en el platillo) =============== %>
+    <div class="card shadow-sm p-3">
+      <h6 class="mb-1"><i class="bi bi-calendar-event-fill"></i> Platillos de temporada</h6>
+      <p class="text-muted small mb-3">
+        Un platillo de temporada solo aparece en caja dentro de su lapso. Las fechas se asignan al
+        <a href="/menu/agregar">agregar</a> o editar el platillo en el <a href="/menu">Menú</a>.
+      </p>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Platillo</th><th>Disponible desde</th><th>Disponible hasta</th><th>Estado</th><th class="text-end"></th></tr></thead>
+          <tbody>
+            <% if (temporada.length === 0) { %>
+              <tr><td colspan="5" class="text-center text-muted py-3">Ningún platillo tiene fechas de temporada</td></tr>
+            <% } %>
+            <% temporada.forEach(p => { %>
+              <tr>
+                <td class="fw-semibold">
+                  <%= p.platillo %>
+                  <% if (p.baja) { %><span class="badge text-bg-secondary">Baja</span><% } %>
+                </td>
+                <td class="small"><%= p.desde %></td>
+                <td class="small"><%= p.hasta %></td>
+                <td><span class="badge <%= etiquetaEstado[p.estado][0] %>"><%= etiquetaEstado[p.estado][1] %></span></td>
+                <td class="text-end">
+                  <a href="/menu/editar/<%= p.id %>" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> Fechas</a>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/ofertas')
+
+  // Confirmacion antes de desactivar una oferta
+  document.querySelectorAll('.form-estado').forEach(form => {
+    form.addEventListener('submit', e => {
+      e.preventDefault()
+      Swal.fire({
+        icon: 'question',
+        title: '¿Desactivar la oferta?',
+        text: form.dataset.nombre + ' volverá a su precio normal en caja.',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, desactivar',
+        cancelButtonText: 'Volver'
+      }).then(r => { if (r.isConfirmed) form.submit() })
+    })
+  })
+</script>
+</body>
+</html>

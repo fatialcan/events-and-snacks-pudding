@@ -43,6 +43,19 @@
       </div>
     </div>
 
+        <%# Temporada: fuera de estas fechas el platillo no aparece en caja %>
+      <div class="col-md-6">
+        <label class="form-label">Disponible desde <span class="text-muted small">(opcional)</span></label>
+        <input type="date" name="available_from" class="form-control" value="<%= platillo.available_from || '' %>">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Disponible hasta <span class="text-muted small">(opcional)</span></label>
+        <input type="date" name="available_until" class="form-control" value="<%= platillo.available_until || '' %>">
+      </div>
+      <div class="col-12 form-text mt-1">
+        Solo para platillos de temporada: aparecerá en caja únicamente en ese lapso. Si se deja vacío, el platillo es permanente.
+      </div>
+
     <%# ===== Ingredientes (HU-05): fijos o removibles ===== %>
     <h6 class="mt-4"><i class="bi bi-basket2-fill"></i> Ingredientes</h6>
     <p class="text-muted small mb-2">

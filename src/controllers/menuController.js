@@ -1,4 +1,5 @@
 const conexion = require('../database/db')
+const { leerFecha } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en usersController
 const db = conexion.promise()
@@ -59,6 +60,8 @@ function leerFormulario(body) {
     name: (body.name || '').trim(),
     description: (body.description || '').trim(),
     price: String(body.price || '').trim(),
+    available_from: String(body.available_from || '').trim(),
+    available_until: String(body.available_until || '').trim(),
     category_id: Number(body.category_id),
     ingredientes,
     toppings: normalizarIds(body.toppings)
@@ -76,6 +79,12 @@ async function validar(datos, catalogos, idActual) {
 
   const precio = leerPrecio(datos.price)
   if (precio === null) errores.push(MENSAJES_ERROR.precioInvalido)
+  
+  // Temporada (opcional): el platillo solo aparece en caja entre estas fechas
+  const desde = leerFecha(datos.available_from)
+  const hasta = leerFecha(datos.available_until)
+  if (desde === false || hasta === false) errores.push('Las fechas de temporada no son válidas')
+  else if (desde && hasta && hasta < desde) errores.push('La fecha final de temporada no puede ser anterior a la inicial')
 
   if (!catalogos.categorias.find((c) => c.id === datos.category_id)) errores.push('Selecciona una categoría válida')
 
@@ -92,7 +101,7 @@ async function validar(datos, catalogos, idActual) {
     if (repetido.length > 0) errores.push('Ya existe un platillo con ese nombre en esa categoría')
   }
 
-  return { errores, precio }
+  return { errores, precio, desde, hasta }
 }
 
 // Guarda las dos relaciones N:M del platillo. Se borran y se vuelven a insertar:
@@ -156,7 +165,7 @@ exports.mostrarAgregar = async (req, res) => {
   res.render('menu-form', {
     ...catalogos,
     modo: 'agregar',
-    platillo: { name: '', description: '', price: '', category_id: '', ingredientes: {}, toppings: [] },
+    platillo: { name: '', description: '', price: '', available_from: '', available_until: '', category_id: '', ingredientes: {}, toppings: [] },
     errores: []
   })
 }
@@ -164,7 +173,7 @@ exports.mostrarAgregar = async (req, res) => {
 exports.agregar = async (req, res) => {
   const catalogos = await cargarCatalogos()
   const datos = leerFormulario(req.body)
-  const { errores, precio } = await validar(datos, catalogos, 0)
+  const { errores, precio, desde, hasta } = await validar(datos, catalogos, 0)
 
   if (errores.length > 0) {
     return res.status(400).render('menu-form', { ...catalogos, modo: 'agregar', platillo: datos, errores })
@@ -175,8 +184,8 @@ exports.agregar = async (req, res) => {
   try {
     await cx.beginTransaction()
     const [result] = await cx.query(
-      'INSERT INTO products (category_id, name, description, price) VALUES (?, ?, ?, ?)',
-      [datos.category_id, datos.name, datos.description || null, precio]
+      'INSERT INTO products (category_id, name, description, price, available_from, available_until) VALUES (?, ?, ?, ?, ?, ?)',
+      [datos.category_id, datos.name, datos.description || null, precio, desde, hasta]
     )
     await guardarRelaciones(cx, result.insertId, datos)
     await cx.commit()
@@ -193,8 +202,11 @@ exports.agregar = async (req, res) => {
 exports.mostrarEditar = async (req, res) => {
   const id = Number(req.params.id)
   const [rows] = await db.query(
-    'SELECT id, category_id, name, description, price FROM products WHERE id = ?', [id]
-  )
+       `SELECT id, category_id, name, description, price,
+               DATE_FORMAT(available_from, '%Y-%m-%d') AS available_from,
+               DATE_FORMAT(available_until, '%Y-%m-%d') AS available_until
+          FROM products WHERE id = ?`, [id]
+     )
   if (rows.length === 0) return res.redirect('/menu?error=noExiste')
 
   const [ings] = await db.query('SELECT ingredient_id, removable FROM product_ingredients WHERE product_id = ?', [id])
@@ -216,7 +228,7 @@ exports.actualizar = async (req, res) => {
 
   const catalogos = await cargarCatalogos()
   const datos = leerFormulario(req.body)
-  const { errores, precio } = await validar(datos, catalogos, id)
+  const { errores, precio, desde, hasta } = await validar(datos, catalogos, id)
 
   if (errores.length > 0) {
     return res.status(400).render('menu-form', {
@@ -228,8 +240,8 @@ exports.actualizar = async (req, res) => {
   try {
     await cx.beginTransaction()
     await cx.query(
-      'UPDATE products SET category_id = ?, name = ?, description = ?, price = ? WHERE id = ?',
-      [datos.category_id, datos.name, datos.description || null, precio, id]
+      'UPDATE products SET category_id = ?, name = ?, description = ?, price = ?, available_from = ?, available_until = ? WHERE id = ?',
+       [datos.category_id, datos.name, datos.description || null, precio, desde, hasta, id]
     )
     await guardarRelaciones(cx, id, datos)
     await cx.commit()

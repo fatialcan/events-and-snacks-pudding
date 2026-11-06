@@ -29,6 +29,7 @@
   .tabla-comanda { font-size: .85rem; }
   .tabla-comanda th { color: var(--color-cafe-oscuro); }
 
+  .producto-card .insignia { position: absolute; top: 6px; left: 8px; }
 
   .producto-card,
   .cat-btn,
@@ -67,6 +68,10 @@
           <div class="card shadow-sm p-2">
             <div class="d-grid gap-1" id="categorias">
               <button type="button" class="cat-btn active" data-cat="0">🍽️ Todo el menú</button>
+              <%# junta lo que esta en oferta o es de temporada hoy %>
+                 <% if (menu.some(p => p.enOferta || p.temporada)) { %>
+              <button type="button" class="cat-btn" data-cat="especial">🏷️ Ofertas y temporada</button>
+                 <% } %>
               <% categorias.forEach(c => { %>
                 <button type="button" class="cat-btn" data-cat="<%= c.id %>"><%= iconoDe(c.nombre) %> <%= c.nombre %></button>
               <% }) %>
@@ -79,13 +84,22 @@
           <div class="row g-2" id="productos">
             <% menu.forEach(p => { %>
               <div class="col-6 col-xl-4 producto" data-cat="<%= p.categoria_id %>"
+                   data-especial="<%= (p.enOferta || p.temporada) ? 1 : 0 %>"
                    data-texto="<%= (p.nombre + ' ' + p.descripcion + ' ' + p.categoria).toLowerCase() %>">
                 <button type="button" class="producto-card shadow-sm" data-id="<%= p.id %>">
-                  <i class="bi bi-chevron-down flecha"></i>
+                <i class="bi bi-chevron-down flecha"></i>
+                        <% if (p.enOferta) { %>
+                  <span class="badge text-bg-danger insignia">Oferta</span>
+                  <% } else if (p.temporada) { %>
+                  <span class="badge text-bg-warning insignia">Temporada</span>
+                  <% } %>
                   <div class="icono"><%= iconoDe(p.categoria) %></div>
                   <div class="fw-semibold mt-1"><%= p.nombre %></div>
                   <% if (p.descripcion) { %><div class="small text-muted"><%= p.descripcion %></div><% } %>
-                  <div class="precio mt-1">$<%= p.precio.toFixed(2) %></div>
+                  <div class="precio mt-1">
+                  <% if (p.enOferta) { %><s class="text-muted small fw-normal">$<%= p.precioRegular.toFixed(2) %></s> <% } %>$<%= p.precio.toFixed(2) %>
+                  </div>
+                  <% if (p.hasta) { %><div class="small text-muted">Hasta el <%= p.hasta %></div><% } %>
                 </button>
               </div>
             <% }) %>
@@ -309,7 +323,9 @@
     const texto = document.getElementById('buscar').value.trim().toLowerCase()
     let visibles = 0
     document.querySelectorAll('#productos .producto').forEach(card => {
-      const coincideCategoria = categoriaActiva === '0' || card.dataset.cat === categoriaActiva
+      // 'especial' es la categoria virtual de ofertas y temporada: no tiene id, usa data-especial
+      const coincideCategoria = categoriaActiva === '0'
+        || (categoriaActiva === 'especial' ? card.dataset.especial === '1' : card.dataset.cat === categoriaActiva)
       const coincideTexto = !texto || card.dataset.texto.includes(texto)
       const mostrar = coincideCategoria && coincideTexto
       card.style.display = mostrar ? '' : 'none'

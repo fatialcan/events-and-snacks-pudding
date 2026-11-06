@@ -1,4 +1,5 @@
 const conexion = require('../database/db')
+const { hoyMexico, etiquetaFecha } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -38,13 +39,26 @@ const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', curren
 // La vista lo guarda en una variable de JavaScript, asi agregar platillos a la comanda
 // no necesita ir al servidor en cada clic. El servidor vuelve a validar todo al cobrar.
 exports.mostrar = async (req, res) => {
-  const [productos] = await db.query(
-    `SELECT p.id, p.name, p.description, p.price, p.category_id, c.name AS categoria
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-      WHERE p.active = 1 AND c.active = 1
-      ORDER BY c.name, p.name`
-  )
+     // "hoy" en hora de Mexico (ver utils/fechas.js). Se usa para ofertas y platillos de temporada.
+     const hoy = hoyMexico()
+     const [productos] = await db.query(
+       `SELECT p.id, p.name, p.description, p.price, p.category_id, c.name AS categoria,
+               (SELECT MIN(ofe.special_price) FROM offers ofe
+                 WHERE ofe.product_id = p.id AND ofe.active = 1
+                   AND ? BETWEEN ofe.start_date AND ofe.end_date) AS precio_oferta,
+               (SELECT DATE_FORMAT(MAX(ofe.end_date), '%Y-%m-%d') FROM offers ofe
+                 WHERE ofe.product_id = p.id AND ofe.active = 1
+                   AND ? BETWEEN ofe.start_date AND ofe.end_date) AS oferta_hasta,
+               DATE_FORMAT(p.available_from, '%Y-%m-%d') AS temporada_desde,
+               DATE_FORMAT(p.available_until, '%Y-%m-%d') AS temporada_hasta
+          FROM products p
+          JOIN categories c ON c.id = p.category_id
+         WHERE p.active = 1 AND c.active = 1
+           AND (p.available_from IS NULL OR p.available_from <= ?)
+           AND (p.available_until IS NULL OR p.available_until >= ?)
+         ORDER BY c.name, p.name`,
+       [hoy, hoy, hoy, hoy]
+     )
 
   // Si no hay platillos se manda [0] para que el IN (...) no quede vacio (error de SQL)
   const ids = productos.length ? productos.map((p) => p.id) : [0]
@@ -71,7 +85,12 @@ exports.mostrar = async (req, res) => {
     id: p.id,
     nombre: p.name,
     descripcion: p.description || '',
-    precio: Number(p.price),
+    // precio = el que se cobra hoy (oferta si hay una vigente); precioRegular = el normal
+    precio: Number(p.precio_oferta !== null ? p.precio_oferta : p.price),
+    precioRegular: Number(p.price),
+    enOferta: p.precio_oferta !== null,
+    temporada: Boolean(p.temporada_desde || p.temporada_hasta),
+    hasta: etiquetaFecha(p.precio_oferta !== null ? p.oferta_hasta : p.temporada_hasta),
     categoria_id: p.category_id,
     categoria: p.categoria,
     ingredientes: [],
@@ -168,12 +187,23 @@ exports.cobrar = async (req, res) => {
     const idsProductos = [...new Set(lineas.map((l) => Number(l.producto_id)).filter(Number.isInteger))]
     const lista = idsProductos.length ? idsProductos : [0]
 
+    // El precio que se cobra sale de AQUI: la oferta vigente de hoy o, si no hay, el precio normal.
+    // Se llama "price" para que el resto del cobro (totales y unit_price) no cambie.
+    // Un platillo fuera de su temporada no se encuentra, y la validacion de abajo lo rechaza.
+    const hoy = hoyMexico()
     const [productos] = await db.query(
-      `SELECT p.id, p.name, p.price
-         FROM products p JOIN categories c ON c.id = p.category_id
-        WHERE p.active = 1 AND c.active = 1 AND p.id IN (?)`,
-      [lista]
-    )
+         `SELECT p.id, p.name,
+                 COALESCE((SELECT MIN(ofe.special_price) FROM offers ofe
+                            WHERE ofe.product_id = p.id AND ofe.active = 1
+                              AND ? BETWEEN ofe.start_date AND ofe.end_date), p.price) AS price
+            FROM products p JOIN categories c ON c.id = p.category_id
+           WHERE p.active = 1 AND c.active = 1
+             AND (p.available_from IS NULL OR p.available_from <= ?)
+             AND (p.available_until IS NULL OR p.available_until >= ?)
+             AND p.id IN (?)`,
+         [hoy, hoy, hoy, lista]
+       )
+       
     const [removibles] = await db.query(
       'SELECT product_id, ingredient_id FROM product_ingredients WHERE removable = 1 AND product_id IN (?)',
       [lista]
