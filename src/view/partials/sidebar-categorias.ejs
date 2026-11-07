@@ -1,0 +1,29 @@
+<%# Contenido de la barra lateral en la caja de comida rapida: categorias para filtrar platillos.
+    Se incluye desde layout-inicio.ejs. Usa las variables 'platillos' y 'categorias' que manda
+    comandasController.mostrar y la funcion iconoDe (res.locals, definida en app.js).
+    Los botones llevan data-cat; el JavaScript de comida-rapida.ejs los escucha. %>
+<%
+  const hayEspeciales = platillos.filter(p => p.enOferta || p.temporada).length
+%>
+<div class="sidebar-seccion">Categorías</div>
+<nav class="sidebar-nav" id="categorias">
+  <button type="button" class="sidebar-item active" data-cat="0">
+    <span class="sidebar-item__icono">🍽️</span> Todo el menú
+    <span class="sidebar-item__cuenta"><%= platillos.length %></span>
+  </button>
+
+  <%# junta lo que esta en oferta o es de temporada hoy %>
+  <% if (hayEspeciales > 0) { %>
+    <button type="button" class="sidebar-item" data-cat="especial">
+      <span class="sidebar-item__icono">🏷️</span> Ofertas y temporada
+      <span class="sidebar-item__cuenta"><%= hayEspeciales %></span>
+    </button>
+  <% } %>
+
+  <% categorias.forEach(c => { %>
+    <button type="button" class="sidebar-item" data-cat="<%= c.id %>">
+      <span class="sidebar-item__icono"><%= iconoDe(c.nombre) %></span> <%= c.nombre %>
+      <span class="sidebar-item__cuenta"><%= platillos.filter(p => p.categoria_id === c.id).length %></span>
+    </button>
+  <% }) %>
+</nav>

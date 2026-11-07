@@ -1,0 +1,284 @@
+/* ==========================================================================
+   layout.css — estructura de las páginas con sesión
+   (ver view/partials/layout-inicio.ejs)
+
+   .app
+   ├── .sidebar            barra lateral (en pantallas chicas se vuelve un panel deslizable)
+   └── .app-main
+       ├── .topbar         barra superior: título o pestañas de área + usuario + cerrar sesión
+       └── .contenido      aquí va el contenido de cada vista
+   ========================================================================== */
+
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+
+.app-main {
+  flex: 1 1 auto;
+  min-width: 0;                 /* evita que una tabla ancha empuje la pantalla */
+  display: flex;
+  flex-direction: column;
+}
+
+/* ===================== BARRA LATERAL ===================== */
+
+.sidebar.offcanvas-lg {
+  --bs-offcanvas-width: var(--sidebar-ancho);
+  --bs-offcanvas-bg: var(--c-pudding);
+  --bs-offcanvas-color: var(--c-tinta);
+  --bs-offcanvas-border-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--c-pudding) !important;
+  color: var(--c-tinta);
+  border-right: 1px solid var(--c-borde-fuerte);
+}
+
+/* En escritorio la barra se queda fija a la altura de la ventana: así el contenido puede
+   ser largo y la barra (y todo lo que lleve) siempre se ve completa. */
+@media (min-width: 992px) {
+  .sidebar.offcanvas-lg {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex: 0 0 var(--sidebar-ancho);
+    width: var(--sidebar-ancho);
+    overflow-y: auto;
+  }
+}
+
+.sidebar-marca {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  height: var(--topbar-alto);
+  flex: 0 0 auto;
+  padding: 0 1.25rem;
+  color: var(--c-tinta);
+  text-decoration: none;
+  border-bottom: 1px solid var(--c-borde-fuerte);
+}
+.sidebar-marca:hover { color: var(--c-tinta); }
+
+.sidebar-marca__logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.sidebar-marca__texto {
+  display: flex;
+  flex-direction: column;
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.sidebar-marca__texto small {
+  font-size: .68rem;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--c-marron);
+}
+
+.sidebar-cerrar {
+  position: absolute;
+  top: 1.25rem;
+  right: 1rem;
+}
+
+.sidebar-seccion {
+  padding: 1.25rem 1.25rem .5rem;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--c-marron);
+  opacity: .75;
+}
+
+.sidebar-nav {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 .75rem 1rem;
+  overflow-y: auto;
+}
+
+/* Cada opción de la barra: sirve igual para enlaces (menú) y botones (categorías) */
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  width: 100%;
+  padding: .65rem .85rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: var(--c-tinta);
+  font-size: .9rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.sidebar-item:hover {
+  background: rgba(255, 255, 255, .6);
+  color: var(--c-tinta);
+}
+.sidebar-item.active {
+  background: var(--c-papel);
+  box-shadow: 0 1px 3px rgba(139, 90, 51, .18), inset 4px 0 0 var(--c-caramelo);
+  color: var(--c-tinta);
+  font-weight: 700;
+}
+
+.sidebar-item__icono {
+  width: 1.4rem;
+  flex: 0 0 1.4rem;
+  text-align: center;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.sidebar-item__cuenta {
+  margin-left: auto;
+  min-width: 1.7rem;
+  padding: .1rem .5rem;
+  border-radius: 50rem;
+  background: rgba(255, 255, 255, .7);
+  font-size: .72rem;
+  font-weight: 700;
+  text-align: center;
+}
+.sidebar-item.active .sidebar-item__cuenta {
+  background: var(--c-amarillo);
+}
+
+/* ===================== BARRA SUPERIOR ===================== */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: var(--topbar-alto);
+  flex: 0 0 auto;
+  padding: 0 1.5rem;
+  background: var(--c-papel);
+  border-bottom: 3px solid var(--c-amarillo);
+}
+
+.topbar-titulo {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+
+.topbar-usuario {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .75rem;
+  margin-left: auto;
+}
+.topbar-usuario__nombre {
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--c-amarillo);
+  color: var(--c-tinta);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+/* ----- Botones de área de caja: Comida rápida | Brincolines | Salón de eventos ----- */
+.area-tabs {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.area-tabs__rotulo {
+  margin: 0 .35rem 0 .5rem;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--c-texto-suave);
+}
+
+.area-tabs__inicio,
+.area-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  height: 40px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--c-borde-fuerte);
+  border-radius: .6rem;
+  background: var(--c-papel);
+  color: var(--c-marron);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.area-tabs__inicio {
+  padding: 0;
+  width: 40px;
+  justify-content: center;
+}
+.area-tabs__inicio:hover,
+.area-tab:hover {
+  background: var(--c-amarillo-suave);
+  border-color: var(--c-caramelo);
+  color: var(--c-tinta);
+}
+.area-tab.active {
+  background: var(--c-amarillo);
+  border-color: var(--c-amarillo);
+  color: var(--c-tinta);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(139, 90, 51, .25);
+}
+
+/* ===================== CONTENIDO ===================== */
+
+.contenido {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1.5rem;
+}
+
+/* La caja ocupa exactamente el alto de la ventana y cada panel hace su propio scroll,
+   como un punto de venta. En pantallas chicas vuelve a ser una página normal. */
+@media (min-width: 992px) {
+  .contenido--caja {
+    flex: 0 0 auto;
+    height: calc(100vh - var(--topbar-alto));
+    padding: 1rem 1.25rem;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .topbar { padding: 0 .75rem; gap: .5rem; }
+  .contenido { padding: 1rem .75rem; }
+}

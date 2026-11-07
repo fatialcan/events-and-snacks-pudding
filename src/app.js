@@ -7,6 +7,7 @@ const cookieParser = require('cookie-parser')
 dotenv.config({ path: './src/env/.env' })
 
 const router = require('./routes/router')
+const { iconoDe } = require('./utils/iconos')
 
 const app = express()
 
@@ -24,6 +25,7 @@ app.use((req, res, next) => {
   res.locals.user = null
   res.locals.menu = []
   res.locals.rutaActual = req.path
+  res.locals.iconoDe = iconoDe // icono por categoria, disponible en todas las vistas
   // Nombres para mostrar en pantalla (en la BD se guardan sin acentos ni espacios)
   res.locals.etiquetas = {
     roles: { administrador: 'Administrador', cajero: 'Cajero', cocinero: 'Cocinero', mesero: 'Mesero' },

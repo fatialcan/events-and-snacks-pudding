@@ -1,0 +1,332 @@
+/* ==========================================================================
+   pages/caja.css — caja de comida rápida (view/comida-rapida.ejs)
+
+   Pantalla de dos columnas, tipo punto de venta:
+   .caja
+   ├── .caja-catalogo     izquierda: buscador + platillos (con scroll propio)
+   └── .caja-comanda      derecha: tipo de pedido, datos del cliente, líneas y cobro
+   Las categorías viven en la barra lateral (ver partials/sidebar-categorias.ejs).
+   ========================================================================== */
+
+.caja {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 1rem;
+  height: 100%;
+}
+
+/* ===================== COLUMNA IZQUIERDA: CATÁLOGO ===================== */
+
+.caja-catalogo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.caja-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  padding-bottom: .9rem;
+}
+
+.caja-titulo {
+  margin: 0 .5rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.caja-titulo small {
+  display: block;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--c-texto-suave);
+}
+
+.caja-buscar {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+/* Cuadrícula de platillos: se acomoda sola según el ancho disponible */
+.caja-productos {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: .75rem;
+  align-content: start;
+  padding: 2px 4px 1rem 2px;   /* deja espacio para que no se corte el borde al hacer hover */
+}
+
+.producto-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: .9rem;
+  background: var(--c-papel);
+  border: 1px solid var(--c-borde);
+  border-radius: .9rem;
+  color: inherit;
+  text-align: left;
+  transition: border-color .12s, box-shadow .12s, transform .12s;
+}
+.producto-card:hover {
+  border-color: var(--c-amarillo);
+  box-shadow: 0 .35rem .9rem rgba(217, 160, 102, .3);
+  transform: translateY(-2px);
+}
+.producto-card:focus-visible {
+  outline: 2px solid var(--c-amarillo);
+  outline-offset: 2px;
+}
+
+.producto-card__icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: .65rem;
+  border-radius: .7rem;
+  background: var(--c-amarillo-suave);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.producto-card__insignia {
+  position: absolute;
+  top: .6rem;
+  right: .6rem;
+}
+
+.producto-card__nombre {
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--c-tinta);
+}
+
+/* La descripción se corta a 2 líneas para que todas las tarjetas midan parecido */
+.producto-card__desc {
+  display: -webkit-box;
+  margin-top: .2rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: .78rem;
+  color: var(--c-texto-suave);
+}
+
+.producto-card__pie {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: auto;
+  padding-top: .75rem;
+}
+.producto-card__precio {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.producto-card__precio s {
+  margin-right: .3rem;
+  font-size: .8rem;
+  font-weight: 400;
+  color: var(--c-texto-suave);
+}
+.producto-card__hasta {
+  display: block;
+  font-size: .72rem;
+  font-weight: 400;
+  color: var(--c-texto-suave);
+}
+
+.producto-card__agregar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: .55rem;
+  background: var(--c-amarillo);
+  color: var(--c-tinta);
+}
+.producto-card:hover .producto-card__agregar {
+  background: var(--c-amarillo-hover);
+}
+
+/* Mensajes cuando no hay platillos o no coincide la búsqueda */
+.caja-vacio {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--c-texto-suave);
+}
+.caja-vacio--ancho {
+  grid-column: 1 / -1;           /* ocupa toda la fila de la cuadrícula */
+}
+
+/* ===================== COLUMNA DERECHA: COMANDA ===================== */
+
+.caja-comanda {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--c-papel);
+  border: 1px solid var(--c-borde);
+  border-radius: 1rem;
+}
+
+.comanda-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .85rem 1rem;
+  border-bottom: 1px solid var(--c-borde);
+  background: var(--c-amarillo-suave);
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.comanda-encabezado small {
+  font-weight: 500;
+  color: var(--c-texto-suave);
+}
+
+.comanda-tipo,
+.comanda-datos {
+  padding: .85rem 1rem 0;
+}
+.comanda-datos {
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--c-borde);
+}
+
+/* Líneas de la comanda: es la parte que crece y hace scroll */
+.comanda-lineas {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+.tabla-comanda {
+  margin: 0;
+  font-size: .85rem;
+}
+.tabla-comanda thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.tabla-comanda td {
+  padding-top: .6rem;
+  padding-bottom: .6rem;
+}
+.tabla-comanda__vacia {
+  padding: 2.5rem 1rem !important;
+  text-align: center;
+  color: var(--c-texto-suave);
+}
+
+/* Control − cantidad + de cada línea */
+.cantidad-control {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--c-borde-fuerte);
+  border-radius: .5rem;
+}
+.cantidad-control button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: var(--c-amarillo-suave);
+  color: var(--c-marron);
+  font-weight: 700;
+  line-height: 1;
+}
+.cantidad-control button:hover {
+  background: var(--c-amarillo);
+}
+.cantidad-control span {
+  min-width: 30px;
+  text-align: center;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.btn-icono {
+  padding: .25rem;
+  border: 0;
+  background: transparent;
+  color: var(--c-texto-suave);
+  line-height: 1;
+}
+.btn-icono:hover {
+  color: var(--c-rojo);
+}
+
+/* Total y botones de cobro, siempre visibles al fondo del panel */
+.comanda-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: .9rem 1rem;
+  background: var(--c-amarillo);
+  color: var(--c-tinta);
+}
+.comanda-total__rotulo {
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.comanda-total__monto {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--c-tinta);
+}
+
+.comanda-acciones {
+  display: flex;
+  gap: .5rem;
+  padding: .85rem 1rem;
+  border-top: 1px solid var(--c-borde);
+}
+
+/* Pantallas medianas (tablet horizontal): comanda un poco más angosta para dar espacio a los platillos */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .caja {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+/* ===================== MODAL DEL PLATILLO ===================== */
+
+.control-cantidad-modal {
+  max-width: 160px;
+}
+
+/* ===================== PANTALLAS CHICAS =====================
+   Debajo de 992 px la caja deja de ser de altura fija: se apilan catálogo y comanda
+   y la página hace scroll normal. */
+
+@media (max-width: 991.98px) {
+  .caja {
+    display: block;
+    height: auto;
+  }
+  .caja-productos {
+    overflow: visible;
+  }
+  .caja-comanda {
+    margin-top: 1rem;
+  }
+}

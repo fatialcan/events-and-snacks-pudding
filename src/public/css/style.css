@@ -1,133 +1,22 @@
-/* ===== Paleta de colores ===== */
-:root {
-  --color-crema: #FFF8E7;
-  --color-amarillo: #FFD97D;
-  --color-amarillo-claro: #FFE9B3;
-  --color-cafe: #A67C52;
-  --color-cafe-oscuro: #7C5C3E;
-  --color-rosa: #FFD6E8;
-}
+/* ==========================================================================
+   style.css — archivo de entrada
+   Solo importa las demás hojas, en este orden (el orden importa: lo último gana).
+   head.ejs enlaza ÚNICAMENTE este archivo.
 
-body {
-  background-color: var(--color-crema);
-}
+   public/css/
+   ├── style.css            <- este archivo
+   ├── base.css             variables (paleta), tipografía, ajustes globales a Bootstrap
+   ├── layout.css           estructura: barra lateral, barra superior, área de contenido
+   ├── components.css       botones, tarjetas, tablas, formularios, modales, alertas
+   └── pages/
+       ├── auth.css         login y pantallas de error
+       ├── caja.css         caja de comida rápida
+       └── comandas.css     cocina y entregas
+   ========================================================================== */
 
-/* ===== Sidebar (index, usuarios, editar, agregar) ===== */
-.sidebar {
-  background: linear-gradient(190deg, var(--color-cafe), var(--color-cafe-oscuro));
-  min-height: 100vh;
-  width: 200px;
-}
-.sidebar a {
-  color: var(--color-amarillo-claro);
-  text-decoration: none;
-  padding: 10px 20px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 10px;
-}
-.sidebar a.active, .sidebar a:hover {
-  background-color: var(--color-amarillo);
-  color: var(--color-cafe-oscuro);
-  font-weight: 600;
-}
-
-/* ===== Tarjetas y navbar del panel ===== */
-.card, .card-stat {
-  border: none;
-  border-radius: 16px;
-  background-color: #FFFDF6;
-}
-.navbar {
-  background-color: var(--color-amarillo-claro) !important;
-}
-.avatar {
-  width: 32px; height: 32px; border-radius: 50%;
-  background: var(--color-cafe); color: #fff;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 14px;
-}
-
-/* ===== Botones  ===== */
-.btn-primary {
-  background-color: var(--color-amarillo);
-  border-color: var(--color-amarillo);
-  color: var(--color-cafe-oscuro);
-  font-weight: 600;
-}
-.btn-primary:hover {
-  background-color: #FFC55C;
-  border-color: #FFC55C;
-  color: #5A3E28;
-}
-.btn-success {
-  background-color: #C8F4DE;
-  border-color: #C8F4DE;
-  color: #2F6B4F;
-  font-weight: 600;
-}
-.btn-success:hover {
-  background-color: #A8E8C6;
-  border-color: #A8E8C6;
-}
-.btn-outline-primary {
-  color: var(--color-cafe);
-  border-color: var(--color-cafe);
-}
-.btn-outline-primary:hover {
-  background-color: var(--color-cafe);
-  border-color: var(--color-cafe);
-  color: #fff;
-}
-.btn-outline-danger {
-  color: #ec607c;
-  border-color: #ee7990;
-}
-.btn-outline-danger:hover {
-  background-color: #e86e86;
-  border-color: #E38C9E;
-  color: #fff;
-}
-.btn-outline-secondary {
-  color: var(--color-cafe);
-  border-color: #C9A876;
- border-width: 1.5px;
- font-weight: 600;
-}
-.btn-outline-secondary:hover {
-  background-color: #C9A876;
-  border-color: #C9A876;
-  color: #fff;
-}
-
-/* ===== Login / Registro ===== */
-.auth-body {
-  background: linear-gradient(135deg, var(--color-crema), var(--color-amarillo-claro));
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-}
-.auth-card {
-  background-color: #FFFDF6;
-  border-radius: 20px;
-  padding: 30px;
-  box-shadow: 0 4px 12px rgba(166, 124, 82, 0.15);
-}
-.auth-body a {
-  color: var(--color-cafe);
-}
-.auth-body a:hover {
-  color: var(--color-cafe-oscuro);
-}
-
-/* ===== Sprint 1: menu por rol, insignias y modulos ===== */
-.sidebar { width: 230px; }
-.sidebar .marca { color: var(--color-amarillo-claro); line-height: 1.1; }
-.badge-rol { background-color: var(--color-cafe); color: #fff; }
-.badge-area { background-color: var(--color-amarillo-claro); color: var(--color-cafe-oscuro); margin-right: 2px; }
-.fila-inactiva td { color: #9a9a9a; }
-.card-modulo { color: var(--color-cafe-oscuro); transition: transform .15s; }
-.card-modulo:hover { transform: translateY(-3px); }
-.btn-outline-success { color: #2F6B4F; border-color: #7cc6a0; }
-.btn-outline-success:hover { background-color: #A8E8C6; border-color: #A8E8C6; color: #2F6B4F; }
+@import url("base.css");
+@import url("layout.css");
+@import url("components.css");
+@import url("pages/auth.css");
+@import url("pages/caja.css");
+@import url("pages/comandas.css");

@@ -1,32 +1,76 @@
-<%# Estructura comun de las paginas con sesion: menu lateral + barra superior.
-    El menu (res.locals.menu) lo arma el servidor segun el rol y las areas del usuario. %>
-<div class="d-flex">
-  <nav class="sidebar py-3 d-flex flex-column">
-    <div class="px-3 mb-4 fw-bold d-flex align-items-center gap-2 marca">
-      <img src="/img/pompom.png" alt="" style="width: 34px; height: 34px; object-fit: contain;">
-      <span>Events and Snacks<br><small class="fw-normal">Pudding</small></span>
-    </div>
+<%# Estructura comun de las paginas con sesion: barra lateral + barra superior.
+    El menu (res.locals.menu) lo arma el servidor segun el rol y las areas del usuario.
 
-    <% menu.forEach(op => {
-         const activo = op.ruta === '/' ? rutaActual === '/' : rutaActual.startsWith(op.ruta) %>
-      <a href="<%= op.ruta %>" class="<%= activo ? 'active' : '' %>">
-        <i class="bi <%= op.icono %>"></i> <%= op.titulo %>
-      </a>
-    <% }) %>
+    Dos "modos" segun la ruta:
+      - Paginas normales: la barra lateral muestra el menu de navegacion.
+      - Rutas /caja/...: la barra superior muestra las pestañas de area (Comida rapida,
+        Brincolines, Salon de eventos) a las que el usuario tiene acceso.
+      - Solo /caja/comida-rapida: ademas, la barra lateral muestra las categorias de platillos. %>
+<%
+  const esCaja = rutaActual.startsWith('/caja/')
+  const conCategorias = rutaActual === '/caja/comida-rapida' && typeof categorias !== 'undefined'
+  const areasCaja = menu.filter(op => op.grupo === 'caja')
+%>
+<div class="app">
 
-    <a href="/logout" class="mt-auto"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</a>
-  </nav>
+  <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="barra-lateral" aria-label="Barra lateral">
+    <a href="/" class="sidebar-marca" data-salida>
+      <img src="/img/pompom.png" alt="" class="sidebar-marca__logo">
+      <span class="sidebar-marca__texto">Events and Snacks<small>Pudding</small></span>
+    </a>
+    <button type="button" class="btn-close btn-close-white d-lg-none sidebar-cerrar"
+            data-bs-dismiss="offcanvas" data-bs-target="#barra-lateral" aria-label="Cerrar"></button>
 
-  <div class="flex-grow-1">
-    <header class="navbar navbar-light border-bottom px-4 py-2">
-      <span class="navbar-text fw-semibold"><%= titulo %></span>
-      <div class="d-flex align-items-center gap-2">
+    <% if (conCategorias) { %>
+      <%- include('sidebar-categorias') %>
+    <% } else { %>
+      <div class="sidebar-seccion">Menú</div>
+      <nav class="sidebar-nav">
+        <% menu.forEach(op => {
+             const activo = op.ruta === '/' ? rutaActual === '/' : rutaActual.startsWith(op.ruta) %>
+          <a href="<%= op.ruta %>" class="sidebar-item <%= activo ? 'active' : '' %>">
+            <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
+          </a>
+        <% }) %>
+      </nav>
+    <% } %>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <button type="button" class="btn btn-outline-secondary btn-sm d-lg-none"
+              data-bs-toggle="offcanvas" data-bs-target="#barra-lateral"
+              aria-controls="barra-lateral" aria-label="Abrir menú">
+        <i class="bi bi-list fs-5"></i>
+      </button>
+
+      <% if (esCaja) { %>
+        <%# Pestañas de area: el cajero cambia de vista de cobro sin pasar por el inicio %>
+        <nav class="area-tabs" aria-label="Áreas de caja">
+          <a href="/" class="area-tabs__inicio" title="Inicio" data-salida><i class="bi bi-house-door-fill"></i></a>
+          <span class="area-tabs__rotulo d-none d-md-inline">Caja</span>
+          <% areasCaja.forEach(op => {
+               const activa = rutaActual.startsWith(op.ruta) %>
+            <a href="<%= op.ruta %>" class="area-tab <%= activa ? 'active' : '' %>" title="<%= op.etiqueta %>"
+               data-salida <%- activa ? 'aria-current="page"' : '' %>>
+              <i class="bi <%= op.icono %>"></i> <span class="d-none d-md-inline"><%= op.etiqueta %></span>
+            </a>
+          <% }) %>
+        </nav>
+      <% } else { %>
+        <h1 class="topbar-titulo"><%= titulo %></h1>
+      <% } %>
+
+      <div class="topbar-usuario">
         <div class="avatar"><%= user.name.charAt(0).toUpperCase() %></div>
-        <div class="lh-sm">
-          <div><%= user.name %></div>
+        <div class="lh-sm d-none d-lg-block">
+          <div class="topbar-usuario__nombre"><%= user.name %></div>
           <small class="text-muted"><%= etiquetas.roles[user.role] %></small>
         </div>
+        <a href="/logout" class="btn btn-outline-secondary btn-sm" title="Cerrar sesión" data-salida>
+          <i class="bi bi-box-arrow-right"></i><span class="d-none d-lg-inline"> Cerrar sesión</span>
+        </a>
       </div>
     </header>
 
-    <main class="container-fluid p-4">
+    <main class="contenido <%= conCategorias ? 'contenido--caja' : '' %>">

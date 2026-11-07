@@ -1,4 +1,3 @@
-
 // Permisos por rol y por area
 // Se ejecutan DESPUES de isAuthenticated, que ya dejo al usuario en req.user
 // con la forma: { id, name, email, phone, role, areas: ['comida_rapida', ...] }
@@ -35,16 +34,18 @@ function requireArea(area) {
 }
 
 // Menu lateral segun el usuario. Usa las MISMAS reglas que las rutas.
+// 'grupo: caja' marca las areas de cobro: la barra superior las muestra como pestañas
+// (con el texto corto de 'etiqueta') cuando el usuario esta dentro de /caja/...
 function construirMenu(user) {
   const opciones = [
     { titulo: 'Inicio', icono: 'bi-house-door-fill', ruta: '/', visible: true },
     { titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Caja comida rápida', icono: 'bi-cup-hot-fill', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
+    { titulo: 'Caja comida rápida', etiqueta: 'Comida rápida', grupo: 'caja', icono: 'bi-fork-knife', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
     { titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
     { titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
     { titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Renta de brincolines', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
-    { titulo: 'Renta de espacios', icono: 'bi-house-heart-fill', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
+    { titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
+    { titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
     { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
     { titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') }
   ]

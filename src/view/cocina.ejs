@@ -1,18 +1,6 @@
 <%- include('partials/head', { titulo: 'Cocina' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Cocina' }) %>
 
-<style>
-  .comanda-card { border-left: 8px solid var(--color-cafe); }
-  .comanda-card.preparando { border-left-color: #f0a500; background: #fffaf0; }
-  .comanda-card.bloqueada { border-left-color: #dc3545; }
-  .comanda-card .folio { font-size: 1.15rem; font-weight: 700; color: var(--color-cafe-oscuro); }
-  .comanda-card .partida { font-size: 1.05rem; }
-  .comanda-card .sin { color: #b02a37; font-weight: 600; }
-  .turno { width: 34px; height: 34px; border-radius: 50%; background: var(--color-amarillo);
-           color: var(--color-cafe-oscuro); font-weight: 700; display: inline-flex;
-           align-items: center; justify-content: center; }
-</style>
-
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h5 class="mb-0"><i class="bi bi-fire"></i> Comandas por atender</h5>
   <div class="d-flex gap-2 align-items-center">

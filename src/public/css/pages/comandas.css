@@ -1,0 +1,55 @@
+/* ==========================================================================
+   pages/comandas.css — tarjetas de Cocina (cocina.ejs) y Entregas (entregas.ejs)
+   ========================================================================== */
+
+/* ----- Cocina ----- */
+.comanda-card {
+  border-left: 6px solid var(--c-caramelo);
+}
+.comanda-card.preparando {
+  border-left-color: #F0A500;
+  background: #FFFAF0;
+}
+.comanda-card.bloqueada {
+  border-left-color: var(--c-rojo);
+}
+.comanda-card .folio {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.comanda-card .partida { font-size: 1.05rem; }
+.comanda-card .sin {
+  color: var(--c-rojo);
+  font-weight: 600;
+}
+
+/* Número de turno en la fila */
+.turno {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--c-amarillo);
+  color: var(--c-tinta);
+  font-weight: 700;
+}
+
+/* ----- Entregas ----- */
+.entrega-card {
+  border-left: 6px solid var(--c-verde);
+}
+.entrega-card .folio {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.entrega-card .destino {
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--c-tinta);
+}
+.entrega-card .partida { font-size: 1.05rem; }

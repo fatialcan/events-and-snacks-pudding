@@ -4,7 +4,7 @@
 <%- include('partials/head', { titulo }) %>
 <%- include('partials/layout-inicio', { titulo }) %>
 
-<div class="card shadow-sm p-4 mx-auto" style="max-width: 760px;">
+<div class="card p-4 mx-auto contenedor-md">
   <% if (errores.length > 0) { %>
     <div class="alert alert-danger">
       <ul class="mb-0">
@@ -65,7 +65,7 @@
     </p>
     <div class="table-responsive mb-4">
       <table class="table table-sm align-middle mb-0">
-        <thead><tr><th style="width: 80px;">Lleva</th><th>Ingrediente</th><th>Se puede quitar</th></tr></thead>
+        <thead><tr><th class="col-corta">Lleva</th><th>Ingrediente</th><th>Se puede quitar</th></tr></thead>
         <tbody>
           <% if (ingredientes.length === 0) { %>
             <tr><td colspan="3" class="text-muted">Aún no hay ingredientes en el catálogo</td></tr>

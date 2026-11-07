@@ -139,7 +139,7 @@ exports.mostrar = async (req, res) => {
     puedeCancelar: v.status === 'pendiente' && v.solicitud_estado !== 'pendiente'
   }))
 
-  res.render('comida-rapida', { menu, categorias, ultimas })
+  res.render('comida-rapida', { platillos: menu, categorias, ultimas })
 }
 
 

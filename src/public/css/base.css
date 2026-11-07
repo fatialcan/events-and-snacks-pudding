@@ -1,0 +1,63 @@
+/* ==========================================================================
+   base.css — paleta, tipografía y ajustes globales a Bootstrap
+   ========================================================================== */
+
+:root {
+  /* ----- Paleta Pudding  ----- */
+  --c-tinta: #6B4A2F;           /* café medio: SOLO para textos y títulos */
+  --c-marron: #8A5A33;          /* texto de enlaces y botones de contorno */
+  --c-marron-hover: #6F4727;
+  --c-caramelo: #d7d381;        /* detalles, bordes al pasar el cursor */
+  --c-pudding: #f4e2ca;       /* cafe: barra lateral */
+  --c-amarillo: #FFD96B;        /* acento principal de la marca y botón principal */
+  --c-amarillo-hover: #FFCB45;
+  --c-amarillo-suave: #FFF4C9;  /* fondos resaltados */
+  --c-crema: #FFFBEB;           /* fondo de la aplicación */
+  --c-papel: #FFFFFF;           /* fondo de tarjetas y paneles */
+  --c-borde: #F2E4B8;
+  --c-borde-fuerte: #E6D197;
+  --c-texto: #5A4130;
+  --c-texto-suave: #8F7B66;
+  --c-verde: #9FDDBB;           /* confirmar / cobrar (verde menta suave) */
+  --c-verde-hover: #85D0A7;
+  --c-verde-texto: #1F5C40;
+  --c-rosa: #FFD6E5;            /* toque pastel (insignias) */
+  --c-rosa-texto: #A03A62;
+  --c-rojo: #D9627A;            /* cancelar / eliminar */
+
+  /* ----- Medidas compartidas ----- */
+  --sidebar-ancho: 248px;
+  --topbar-alto: 64px;
+
+  /* ----- Esquinas ----- redondeo suave (Bootstrap lo lee en botones, inputs, tarjetas, modales...)
+     Si algo se ve mejor cuadrado, se le pone border-radius: 0 en su propia regla. */
+  --bs-border-radius: .5rem;
+  --bs-border-radius-sm: .375rem;
+  --bs-border-radius-lg: .75rem;
+  --bs-border-radius-xl: 1rem;
+  --bs-border-radius-xxl: 1.25rem;
+  --bs-border-radius-2xl: 1.25rem;
+  --bs-border-radius-pill: 50rem;
+
+  --bs-body-font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bs-body-font-size: .9375rem;
+  --bs-body-color: var(--c-texto);
+  --bs-body-bg: var(--c-crema);
+  --bs-secondary-color: var(--c-texto-suave);
+  --bs-border-color: var(--c-borde);
+  --bs-link-color: var(--c-marron);
+  --bs-link-hover-color: var(--c-tinta);
+  --bs-heading-color: var(--c-tinta);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 600;
+}
+
+.form-check-input[type="checkbox"] {
+  border-radius: .3rem;
+}

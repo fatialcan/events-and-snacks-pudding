@@ -1,0 +1,273 @@
+/* ==========================================================================
+   components.css — piezas reutilizables en todas las vistas
+   Botones, tarjetas, tablas, insignias, formularios, modales y alertas (SweetAlert2)
+   ========================================================================== */
+
+/* ===================== BOTONES =====================
+   Se redefinen con las variables propias de Bootstrap (--bs-btn-*): así también quedan
+   bien los estados hover, active y disabled sin escribirlos uno por uno. */
+
+.btn {
+  --bs-btn-padding-x: 1rem;
+  --bs-btn-padding-y: .5rem;
+  --bs-btn-font-size: .875rem;
+  --bs-btn-font-weight: 600;
+  --bs-btn-border-width: 1px;
+  --bs-btn-border-radius: .6rem;
+  letter-spacing: .01em;
+  box-shadow: none;
+}
+.btn-sm {
+  --bs-btn-padding-x: .7rem;
+  --bs-btn-padding-y: .3rem;
+  --bs-btn-font-size: .8125rem;
+}
+.btn-lg {
+  --bs-btn-padding-y: .8rem;
+  --bs-btn-font-size: 1rem;
+}
+.btn:focus-visible {
+  box-shadow: 0 0 0 .2rem rgba(255, 217, 107, .6);
+}
+
+/* Principal: amarillo pudding con texto café */
+.btn-primary {
+  --bs-btn-color: var(--c-tinta);
+  --bs-btn-bg: var(--c-amarillo);
+  --bs-btn-border-color: var(--c-amarillo);
+  --bs-btn-hover-color: var(--c-tinta);
+  --bs-btn-hover-bg: var(--c-amarillo-hover);
+  --bs-btn-hover-border-color: var(--c-amarillo-hover);
+  --bs-btn-active-color: var(--c-tinta);
+  --bs-btn-active-bg: var(--c-amarillo-hover);
+  --bs-btn-active-border-color: var(--c-amarillo-hover);
+  --bs-btn-disabled-color: #B9A47C;
+  --bs-btn-disabled-bg: #FFF0BA;
+  --bs-btn-disabled-border-color: #FFF0BA;
+}
+
+/* Confirmar / guardar / cobrar: verde menta suave con texto verde oscuro */
+.btn-success {
+  --bs-btn-color: var(--c-verde-texto);
+  --bs-btn-bg: var(--c-verde);
+  --bs-btn-border-color: var(--c-verde);
+  --bs-btn-hover-color: var(--c-verde-texto);
+  --bs-btn-hover-bg: var(--c-verde-hover);
+  --bs-btn-hover-border-color: var(--c-verde-hover);
+  --bs-btn-active-color: var(--c-verde-texto);
+  --bs-btn-active-bg: var(--c-verde-hover);
+  --bs-btn-active-border-color: var(--c-verde-hover);
+  --bs-btn-disabled-color: #7FA894;
+  --bs-btn-disabled-bg: #DDF3E8;
+  --bs-btn-disabled-border-color: #DDF3E8;
+}
+
+/* Acento caramelo */
+.btn-warning {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--c-caramelo);
+  --bs-btn-border-color: var(--c-caramelo);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #C98B4E;
+  --bs-btn-hover-border-color: #C98B4E;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #C98B4E;
+  --bs-btn-active-border-color: #C98B4E;
+}
+
+/* Contorno: borde delgado, relleno suave al pasar el cursor */
+.btn-outline-primary {
+  --bs-btn-color: var(--c-marron);
+  --bs-btn-border-color: var(--c-caramelo);
+  --bs-btn-hover-color: var(--c-tinta);
+  --bs-btn-hover-bg: var(--c-amarillo);
+  --bs-btn-hover-border-color: var(--c-amarillo);
+  --bs-btn-active-color: var(--c-tinta);
+  --bs-btn-active-bg: var(--c-amarillo-hover);
+  --bs-btn-active-border-color: var(--c-amarillo-hover);
+  --bs-btn-disabled-color: #C9B58E;
+  --bs-btn-disabled-border-color: var(--c-borde-fuerte);
+}
+.btn-outline-secondary {
+  --bs-btn-color: var(--c-marron);
+  --bs-btn-border-color: var(--c-borde-fuerte);
+  --bs-btn-hover-color: var(--c-tinta);
+  --bs-btn-hover-bg: var(--c-amarillo-suave);
+  --bs-btn-hover-border-color: var(--c-caramelo);
+  --bs-btn-active-color: var(--c-tinta);
+  --bs-btn-active-bg: var(--c-amarillo);
+  --bs-btn-active-border-color: var(--c-caramelo);
+  --bs-btn-disabled-color: #C9B58E;
+  --bs-btn-disabled-border-color: var(--c-borde);
+}
+.btn-outline-success {
+  --bs-btn-color: var(--c-verde-texto);
+  --bs-btn-border-color: var(--c-verde);
+  --bs-btn-hover-color: var(--c-verde-texto);
+  --bs-btn-hover-bg: var(--c-verde);
+  --bs-btn-hover-border-color: var(--c-verde);
+  --bs-btn-active-color: var(--c-verde-texto);
+  --bs-btn-active-bg: var(--c-verde-hover);
+  --bs-btn-active-border-color: var(--c-verde-hover);
+}
+.btn-outline-danger {
+  --bs-btn-color: var(--c-rojo);
+  --bs-btn-border-color: #EFA7B5;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--c-rojo);
+  --bs-btn-hover-border-color: var(--c-rojo);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #BF4F66;
+  --bs-btn-active-border-color: #BF4F66;
+}
+
+/* Grupo de botones tipo interruptor (ej. "Comer aquí" / "Para llevar"):
+   el seleccionado se rellena de amarillo para que se note cuál está activo. */
+.btn-check:checked + .btn-outline-secondary {
+  background-color: var(--c-amarillo);
+  border-color: var(--c-amarillo);
+  color: var(--c-tinta);
+}
+
+/* ===================== TARJETAS Y PANELES ===================== */
+
+.card {
+  --bs-card-bg: var(--c-papel);
+  --bs-card-border-color: var(--c-borde);
+  --bs-card-border-radius: .9rem;
+  --bs-card-inner-border-radius: calc(.9rem - 1px);
+}
+.card.shadow-sm {
+  box-shadow: none !important;   /* diseño plano: el borde ya separa la tarjeta del fondo */
+}
+
+/* Anchos de las tarjetas de formulario (se combinan con .mx-auto para centrarlas) */
+.contenedor-sm { max-width: 560px; }
+.contenedor-md { max-width: 760px; }
+
+/* Tarjetas de acceso de la pantalla de inicio */
+.card-modulo {
+  color: var(--c-tinta);
+  transition: border-color .15s, background-color .15s, transform .15s;
+}
+.card-modulo:hover {
+  border-color: var(--c-amarillo);
+  background-color: var(--c-amarillo-suave);
+  transform: translateY(-2px);
+}
+
+/* ===================== TABLAS ===================== */
+
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: var(--c-amarillo-suave);
+  --bs-table-border-color: var(--c-borde);
+}
+.table thead th {
+  background: var(--c-amarillo-suave);
+  border-bottom: 2px solid var(--c-borde-fuerte);
+  color: var(--c-texto-suave);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.fila-inactiva td { color: #9a9a9a; }
+.col-corta { width: 80px; }
+
+/* ===================== INSIGNIAS ===================== */
+
+.badge {
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.badge-rol  { background-color: var(--c-caramelo); color: #fff; }
+.badge-area { background-color: var(--c-rosa); color: var(--c-rosa-texto); margin-right: 2px; }
+
+/* ===================== FORMULARIOS ===================== */
+
+.form-label {
+  margin-bottom: .3rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--c-tinta);
+}
+.form-control,
+.form-select {
+  border-color: var(--c-borde-fuerte);
+}
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--c-caramelo);
+  box-shadow: 0 0 0 .2rem rgba(255, 217, 107, .5);
+}
+.form-check-input:checked {
+  background-color: var(--c-caramelo);
+  border-color: var(--c-caramelo);
+}
+.form-check-input:focus {
+  border-color: var(--c-caramelo);
+  box-shadow: 0 0 0 .2rem rgba(255, 217, 107, .5);
+}
+.input-group-text {
+  background: var(--c-amarillo-suave);
+  border-color: var(--c-borde-fuerte);
+  color: var(--c-texto-suave);
+}
+
+/* ===================== MODALES ===================== */
+
+.modal-content {
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 .75rem 2rem rgba(139, 90, 51, .2);
+}
+.modal-header {
+  background: var(--c-amarillo-suave);
+  border-bottom: 1px solid var(--c-borde);
+}
+.modal-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--c-tinta);
+}
+.modal-footer {
+  border-top: 1px solid var(--c-borde);
+  background: var(--c-crema);
+}
+
+/* ===================== ALERTAS (SweetAlert2) =====================
+   SweetAlert trae su propio botón azul; se ajusta a la paleta del sistema. */
+
+.swal2-popup {
+  border-radius: 1rem;
+  font-family: var(--bs-body-font-family);
+}
+.swal2-title {
+  color: var(--c-tinta);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.swal2-styled {
+  border-radius: .6rem !important;
+  font-size: .9rem !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.swal2-styled.swal2-confirm {
+  background-color: var(--c-amarillo) !important;
+  color: var(--c-tinta) !important;
+}
+.swal2-styled.swal2-confirm:hover {
+  background-color: var(--c-amarillo-hover) !important;
+}
+.swal2-styled.swal2-cancel {
+  background-color: transparent !important;
+  border: 1px solid var(--c-borde-fuerte) !important;
+  color: var(--c-marron) !important;
+}
+.swal2-styled.swal2-cancel:hover {
+  background-color: var(--c-amarillo-suave) !important;
+}

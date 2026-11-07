@@ -1,58 +1,29 @@
 <%- include('partials/head', { titulo: 'Caja de comida rápida' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Caja de comida rápida' }) %>
 
-<%# Ícono por categoría (los platillos no tienen foto en la BD; se decide por el nombre de la categoría) %>
-<% const iconoDe = (categoria) => {
-     const c = String(categoria).toLowerCase()
-     if (c.includes('hamburg')) return '🍔'
-     if (c.includes('hot')) return '🌭'
-     if (c.includes('pizza')) return '🍕'
-     if (c.includes('papa') || c.includes('snack')) return '🍟'
-     if (c.includes('bebida') || c.includes('refresco')) return '🥤'
-     if (c.includes('dulce') || c.includes('postre')) return '🍰'
-     return '🍽️'
-   } %>
+<%# Los estilos de esta pantalla estan en public/css/pages/caja.css.
+    OJO: el controlador manda 'platillos' (no 'menu'): 'menu' es el menu de navegacion. %>
 
-<style>
-  /* Estilos propios de la pantalla de caja (colores de la paleta del sistema) */
-  .cat-btn { text-align: left; border: 0; background: #fff; padding: 10px 14px; border-radius: 10px; color: var(--color-cafe-oscuro); }
-  .cat-btn:hover { background: var(--color-amarillo-claro); }
-  .cat-btn.active { background: var(--color-amarillo); font-weight: 700; }
-  .producto-card {
-    position: relative; width: 100%; text-align: center; border: 2px solid transparent; border-radius: 14px;
-    background: #fff; padding: 14px 10px 12px; transition: .15s; height: 100%;
-  }
-  .producto-card:hover { border-color: var(--color-amarillo); transform: translateY(-2px); }
-  .producto-card .icono { font-size: 2.6rem; line-height: 1.1; }
-  .producto-card .precio { color: var(--color-cafe-oscuro); font-weight: 700; }
-  .producto-card .flecha { position: absolute; top: 6px; right: 10px; color: var(--color-cafe); font-size: .8rem; }
-  .tabla-comanda { font-size: .85rem; }
-  .tabla-comanda th { color: var(--color-cafe-oscuro); }
+<div class="caja">
 
-  .producto-card .insignia { position: absolute; top: 6px; left: 8px; }
-
-  .producto-card,
-  .cat-btn,
-  .card { border-radius: 0; }
-</style>
-
-<div class="row g-3">
-
-  <%# =============== IZQUIERDA: titulo, busqueda, categorias y platillos =============== %>
-  <div class="col-lg-7">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <h5 class="mb-0 me-2"><i class="bi bi-cup-hot-fill"></i> Comida rápida</h5>
-      <div class="input-group flex-grow-1" style="max-width: 360px;">
+  <%# =============== IZQUIERDA: buscador y platillos (las categorias estan en la barra lateral) =============== %>
+  <section class="caja-catalogo">
+    <div class="caja-barra">
+      <h2 class="caja-titulo">
+        Comida rápida
+        <small><%= platillos.length %> platillos disponibles hoy</small>
+      </h2>
+      <div class="input-group caja-buscar">
         <span class="input-group-text"><i class="bi bi-search"></i></span>
         <input type="search" id="buscar" class="form-control" placeholder="Buscar platillo">
       </div>
-      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-ultimas">
+      <button type="button" class="btn btn-outline-secondary ms-auto" data-bs-toggle="modal" data-bs-target="#modal-ultimas">
         <i class="bi bi-receipt"></i> Mis últimas ventas
       </button>
     </div>
 
-    <% if (menu.length === 0) { %>
-      <div class="card shadow-sm p-5 text-center text-muted">
+    <% if (platillos.length === 0) { %>
+      <div class="card caja-vacio">
         <i class="bi bi-journal-x display-5"></i>
         <p class="mt-2 mb-0">No hay platillos activos en el menú.</p>
         <% if (user.role === 'administrador') { %>
@@ -62,101 +33,88 @@
         <% } %>
       </div>
     <% } else { %>
-      <div class="row g-3">
-        <%# ----- categorias ----- %>
-        <div class="col-md-3">
-          <div class="card shadow-sm p-2">
-            <div class="d-grid gap-1" id="categorias">
-              <button type="button" class="cat-btn active" data-cat="0">🍽️ Todo el menú</button>
-              <%# junta lo que esta en oferta o es de temporada hoy %>
-                 <% if (menu.some(p => p.enOferta || p.temporada)) { %>
-              <button type="button" class="cat-btn" data-cat="especial">🏷️ Ofertas y temporada</button>
-                 <% } %>
-              <% categorias.forEach(c => { %>
-                <button type="button" class="cat-btn" data-cat="<%= c.id %>"><%= iconoDe(c.nombre) %> <%= c.nombre %></button>
-              <% }) %>
-            </div>
-          </div>
-        </div>
-
-        <%# ----- platillos ----- %>
-        <div class="col-md-9">
-          <div class="row g-2" id="productos">
-            <% menu.forEach(p => { %>
-              <div class="col-6 col-xl-4 producto" data-cat="<%= p.categoria_id %>"
-                   data-especial="<%= (p.enOferta || p.temporada) ? 1 : 0 %>"
-                   data-texto="<%= (p.nombre + ' ' + p.descripcion + ' ' + p.categoria).toLowerCase() %>">
-                <button type="button" class="producto-card shadow-sm" data-id="<%= p.id %>">
-                <i class="bi bi-chevron-down flecha"></i>
-                        <% if (p.enOferta) { %>
-                  <span class="badge text-bg-danger insignia">Oferta</span>
-                  <% } else if (p.temporada) { %>
-                  <span class="badge text-bg-warning insignia">Temporada</span>
-                  <% } %>
-                  <div class="icono"><%= iconoDe(p.categoria) %></div>
-                  <div class="fw-semibold mt-1"><%= p.nombre %></div>
-                  <% if (p.descripcion) { %><div class="small text-muted"><%= p.descripcion %></div><% } %>
-                  <div class="precio mt-1">
-                  <% if (p.enOferta) { %><s class="text-muted small fw-normal">$<%= p.precioRegular.toFixed(2) %></s> <% } %>$<%= p.precio.toFixed(2) %>
-                  </div>
-                  <% if (p.hasta) { %><div class="small text-muted">Hasta el <%= p.hasta %></div><% } %>
-                </button>
-              </div>
-            <% }) %>
-          </div>
-          <div id="sin-resultados" class="text-center text-muted py-5" style="display: none;">
-            <i class="bi bi-search display-6"></i>
-            <p class="mt-2 mb-0">Ningún platillo coincide con la búsqueda</p>
-          </div>
+      <div class="caja-productos" id="productos">
+        <% platillos.forEach(p => { %>
+          <%# Cada tarjeta ES el boton; los data-* los usa el JavaScript para filtrar (categoria, oferta, busqueda) %>
+          <button type="button" class="producto-card producto" data-id="<%= p.id %>"
+                  data-cat="<%= p.categoria_id %>"
+                  data-especial="<%= (p.enOferta || p.temporada) ? 1 : 0 %>"
+                  data-texto="<%= (p.nombre + ' ' + p.descripcion + ' ' + p.categoria).toLowerCase() %>">
+            <% if (p.enOferta) { %>
+              <span class="badge text-bg-danger producto-card__insignia">Oferta</span>
+            <% } else if (p.temporada) { %>
+              <span class="badge text-bg-warning producto-card__insignia">Temporada</span>
+            <% } %>
+            <span class="producto-card__icono"><%= iconoDe(p.categoria) %></span>
+            <span class="producto-card__nombre"><%= p.nombre %></span>
+            <% if (p.descripcion) { %><span class="producto-card__desc"><%= p.descripcion %></span><% } %>
+            <span class="producto-card__pie">
+              <span class="producto-card__precio">
+                <% if (p.enOferta) { %><s>$<%= p.precioRegular.toFixed(2) %></s><% } %>$<%= p.precio.toFixed(2) %>
+                <% if (p.hasta) { %><span class="producto-card__hasta">Hasta el <%= p.hasta %></span><% } %>
+              </span>
+              <span class="producto-card__agregar"><i class="bi bi-plus-lg"></i></span>
+            </span>
+          </button>
+        <% }) %>
+        <div id="sin-resultados" class="caja-vacio caja-vacio--ancho" hidden>
+          <i class="bi bi-search display-6"></i>
+          <p class="mt-2 mb-0">Ningún platillo coincide con la búsqueda</p>
         </div>
       </div>
     <% } %>
-  </div>
+  </section>
 
   <%# =============== DERECHA: tipo de pedido y comanda =============== %>
-  <div class="col-lg-5">
-    <div class="sticky-top" style="top: 12px;">
-      <div class="btn-group w-100 mb-3" role="group">
+  <aside class="caja-comanda" aria-label="Comanda actual">
+    <div class="comanda-encabezado">
+      <span><i class="bi bi-receipt-cutoff"></i> Comanda actual</span>
+      <small id="cuenta-piezas">0 piezas</small>
+    </div>
+
+    <div class="comanda-tipo">
+      <div class="btn-group w-100" role="group" aria-label="Tipo de pedido">
         <input type="radio" class="btn-check" name="tipo" id="tipo-aqui" value="aqui" checked>
         <label class="btn btn-outline-secondary" for="tipo-aqui"><i class="bi bi-shop"></i> Comer aquí</label>
         <input type="radio" class="btn-check" name="tipo" id="tipo-llevar" value="llevar">
         <label class="btn btn-outline-secondary" for="tipo-llevar"><i class="bi bi-bag"></i> Para llevar</label>
       </div>
+    </div>
 
-      <div class="card shadow-sm p-3">
-        <div class="row g-2 mb-3">
-          <div class="col-4" id="grupo-mesa">
-            <label class="form-label small mb-1">Mesa</label>
-            <input type="number" id="mesa" class="form-control form-control-sm" min="1" max="999" placeholder="N.º">
-          </div>
-          <div class="col">
-            <label class="form-label small mb-1">Nombre del cliente</label>
-            <input type="text" id="nombre" class="form-control form-control-sm" maxlength="100" placeholder="Nombre">
-          </div>
+    <div class="comanda-datos">
+      <div class="row g-2">
+        <div class="col-4" id="grupo-mesa">
+          <label class="form-label" for="mesa">Mesa</label>
+          <input type="number" id="mesa" class="form-control form-control-sm" min="1" max="999" placeholder="N.º">
         </div>
-
-        <div class="table-responsive">
-          <table class="table table-sm align-middle tabla-comanda mb-2">
-            <thead>
-              <tr><th>Cant.</th><th>Nombre</th><th class="text-end">Precio</th><th class="text-end">Total</th><th></th></tr>
-            </thead>
-            <tbody id="carrito"></tbody>
-          </table>
-        </div>
-
-        <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-2">
-          <span>Total</span><span id="total">$0.00</span>
-        </div>
-
-        <div class="d-flex gap-2 mt-3">
-          <button type="button" class="btn btn-outline-secondary" id="btn-vaciar" disabled>Vaciar</button>
-          <button type="button" class="btn btn-success flex-grow-1" id="btn-cobrar" disabled>
-            <i class="bi bi-cash-coin"></i> Cobrar
-          </button>
+        <div class="col">
+          <label class="form-label" for="nombre">Nombre del cliente</label>
+          <input type="text" id="nombre" class="form-control form-control-sm" maxlength="100" placeholder="Nombre">
         </div>
       </div>
     </div>
-  </div>
+
+    <div class="comanda-lineas">
+      <table class="table table-sm align-middle tabla-comanda">
+        <thead>
+          <tr><th>Cant.</th><th>Nombre</th><th class="text-end">Precio</th><th class="text-end">Total</th><th></th></tr>
+        </thead>
+        <tbody id="carrito"></tbody>
+      </table>
+    </div>
+
+    <div class="comanda-total">
+      <span class="comanda-total__rotulo">Total</span>
+      <span class="comanda-total__monto" id="total">$0.00</span>
+    </div>
+
+    <div class="comanda-acciones">
+      <button type="button" class="btn btn-outline-secondary btn-lg" id="btn-vaciar" disabled>Vaciar</button>
+      <button type="button" class="btn btn-success btn-lg flex-grow-1" id="btn-cobrar" disabled>
+        <i class="bi bi-cash-coin"></i> Cobrar
+      </button>
+    </div>
+  </aside>
 </div>
 
 
@@ -173,7 +131,7 @@
 
         <div class="mb-3">
           <label class="form-label">Cantidad</label>
-          <div class="input-group" style="max-width: 160px;">
+          <div class="input-group control-cantidad-modal">
             <button class="btn btn-outline-secondary" type="button" id="mp-menos">−</button>
             <input type="number" id="mp-cantidad" class="form-control text-center" min="1" max="50" value="1">
             <button class="btn btn-outline-secondary" type="button" id="mp-mas">+</button>
@@ -233,7 +191,7 @@
           </div>
         </div>
 
-        <div id="grupo-folio" style="display: none;">
+        <div id="grupo-folio" hidden>
           <label class="form-label">Folio del pago</label>
           <input type="text" id="pago-folio" class="form-control" maxlength="50" placeholder="Folio del voucher o de la transferencia">
         </div>
@@ -302,7 +260,7 @@
 <script>
   // El menu llega del servidor (comandasController.mostrar). El "<" se escapa para que
   // un nombre de platillo con "<" no pueda cerrar la etiqueta <script>.
-  const MENU = <%- JSON.stringify(menu).replace(/</g, '\\u003c') %>
+  const MENU = <%- JSON.stringify(platillos).replace(/</g, '\\u003c') %>
 
   const dinero = n => '$' + Number(n).toFixed(2)
   // Escapa texto antes de meterlo en innerHTML (los nombres vienen de la BD)
@@ -328,15 +286,15 @@
         || (categoriaActiva === 'especial' ? card.dataset.especial === '1' : card.dataset.cat === categoriaActiva)
       const coincideTexto = !texto || card.dataset.texto.includes(texto)
       const mostrar = coincideCategoria && coincideTexto
-      card.style.display = mostrar ? '' : 'none'
+      card.hidden = !mostrar   // el atributo hidden oculta/muestra la tarjeta (sin estilos en linea)
       if (mostrar) visibles++
     })
-    document.getElementById('sin-resultados').style.display = visibles === 0 ? '' : 'none'
+    document.getElementById('sin-resultados').hidden = visibles !== 0
   }
 
   document.querySelectorAll('#categorias [data-cat]').forEach(boton => {
     boton.addEventListener('click', () => {
-      document.querySelectorAll('#categorias .cat-btn').forEach(b => b.classList.remove('active'))
+      document.querySelectorAll('#categorias .sidebar-item').forEach(b => b.classList.remove('active'))
       boton.classList.add('active')
       categoriaActiva = boton.dataset.cat
       aplicarFiltros()
@@ -347,7 +305,7 @@
   // ---------------- Tipo de pedido: la mesa solo aplica para comer aqui ----------------
   const tipoSeleccionado = () => document.querySelector('input[name="tipo"]:checked').value
   function actualizarTipo() {
-    document.getElementById('grupo-mesa').style.display = tipoSeleccionado() === 'aqui' ? '' : 'none'
+    document.getElementById('grupo-mesa').hidden = tipoSeleccionado() !== 'aqui'
   }
   document.querySelectorAll('input[name="tipo"]').forEach(r => r.addEventListener('change', actualizarTipo))
   actualizarTipo()
@@ -356,14 +314,16 @@
   function dibujarCarrito() {
     const cuerpo = document.getElementById('carrito')
     if (carrito.length === 0) {
-      cuerpo.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4 small">Toca un platillo para agregarlo</td></tr>'
+      cuerpo.innerHTML = '<tr><td colspan="5" class="tabla-comanda__vacia">Toca un platillo para agregarlo</td></tr>'
     } else {
       cuerpo.innerHTML = carrito.map((l, i) => `
         <tr>
           <td class="text-nowrap">
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 btn-cantidad" data-i="${i}" data-d="-1">−</button>
-            <span class="mx-1 fw-semibold">${l.cantidad}</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 btn-cantidad" data-i="${i}" data-d="1">+</button>
+            <div class="cantidad-control">
+              <button type="button" class="btn-cantidad" data-i="${i}" data-d="-1" aria-label="Quitar uno">−</button>
+              <span>${l.cantidad}</span>
+              <button type="button" class="btn-cantidad" data-i="${i}" data-d="1" aria-label="Agregar uno">+</button>
+            </div>
           </td>
           <td>
             ${esc(l.nombre)}
@@ -373,12 +333,14 @@
           <td class="text-end">${dinero(l.precio + extrasLinea(l))}</td>
           <td class="text-end fw-semibold">${dinero(totalLinea(l))}</td>
           <td class="text-end">
-            <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-quitar-linea" data-i="${i}" title="Quitar de la comanda">
-              <i class="bi bi-x-circle-fill"></i></button>
+            <button type="button" class="btn-icono btn-quitar-linea" data-i="${i}" title="Quitar de la comanda">
+              <i class="bi bi-x-lg"></i></button>
           </td>
         </tr>`).join('')
     }
     document.getElementById('total').textContent = dinero(totalCarrito())
+    const piezas = carrito.reduce((s, l) => s + l.cantidad, 0)
+    document.getElementById('cuenta-piezas').textContent = piezas === 1 ? '1 pieza' : piezas + ' piezas'
     document.getElementById('btn-cobrar').disabled = carrito.length === 0
     document.getElementById('btn-vaciar').disabled = carrito.length === 0
   }
@@ -421,7 +383,7 @@
       // Solo los ingredientes removibles se pueden marcar; los fijos se muestran como informacion
       const removibles = productoActual.ingredientes.filter(i => i.removible)
       const fijos = productoActual.ingredientes.filter(i => !i.removible)
-      document.getElementById('mp-bloque-quitar').style.display = productoActual.ingredientes.length ? '' : 'none'
+      document.getElementById('mp-bloque-quitar').hidden = !productoActual.ingredientes.length
       document.getElementById('mp-quitar').innerHTML = removibles.length
         ? removibles.map(i => `
             <div class="form-check form-check-inline">
@@ -431,7 +393,7 @@
         : '<span class="text-muted small">Este platillo no admite quitar ingredientes</span>'
       document.getElementById('mp-fijos').textContent = fijos.length ? 'Incluye siempre: ' + fijos.map(i => i.nombre).join(', ') : ''
 
-      document.getElementById('mp-bloque-toppings').style.display = productoActual.toppings.length ? '' : 'none'
+      document.getElementById('mp-bloque-toppings').hidden = !productoActual.toppings.length
       document.getElementById('mp-toppings').innerHTML = productoActual.toppings.map(t => `
         <div class="form-check">
           <input class="form-check-input" type="checkbox" id="t-${t.id}" value="${t.id}" data-precio="${t.precio}" data-nombre="${esc(t.nombre)}">
@@ -477,8 +439,8 @@
   }
   function actualizarMetodo() {
     const efectivo = document.getElementById('pago-metodo').value === 'efectivo'
-    document.getElementById('grupo-efectivo').style.display = efectivo ? '' : 'none'
-    document.getElementById('grupo-folio').style.display = efectivo ? 'none' : ''
+    document.getElementById('grupo-efectivo').hidden = !efectivo
+    document.getElementById('grupo-folio').hidden = efectivo
   }
   document.getElementById('pago-metodo').addEventListener('change', actualizarMetodo)
   document.getElementById('pago-recibido').addEventListener('input', actualizarCambio)
@@ -590,6 +552,23 @@
         await Swal.fire({ icon: 'success', title: 'Solicitud enviada', text: 'Espera la respuesta del administrador.', timer: 1800, showConfirmButton: false })
       }
       location.reload()
+    })
+  })
+
+  // ---------------- Cambiar de area (pestañas) o salir con una comanda sin cobrar ----------------
+  // La comanda vive solo en el navegador: si se cambia de pagina se pierde. Antes se confirma.
+  document.querySelectorAll('[data-salida]').forEach(enlace => {
+    enlace.addEventListener('click', e => {
+      if (carrito.length === 0 || enlace.classList.contains('active')) return
+      e.preventDefault()
+      Swal.fire({
+        icon: 'warning',
+        title: 'Hay una comanda sin cobrar',
+        text: 'Si te vas de esta pantalla, la comanda actual se perderá.',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, salir',
+        cancelButtonText: 'Seguir aquí'
+      }).then(r => { if (r.isConfirmed) window.location.href = enlace.href })
     })
   })
 

@@ -1,0 +1,45 @@
+/* ==========================================================================
+   pages/auth.css — login y pantallas de error (páginas sin barra lateral)
+   ========================================================================== */
+
+.auth-body {
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+  background:
+    linear-gradient(135deg, var(--c-crema) 0%, var(--c-amarillo-suave) 100%);
+}
+
+.auth-card {
+  width: 100%;
+  margin: 0 auto;
+  padding: 2.25rem 2rem;
+  background: var(--c-papel);
+  border: 1px solid var(--c-borde);
+  border-radius: 1.25rem;
+  box-shadow: 0 .5rem 1.5rem rgba(217, 160, 102, .25);
+}
+.auth-card--sm { max-width: 400px; }
+.auth-card--md { max-width: 440px; }
+
+.auth-card h2,
+.auth-card h3 {
+  color: var(--c-tinta);
+  font-weight: 700;
+}
+
+.auth-logo {
+  width: 100px;
+}
+
+.auth-icono {
+  color: var(--c-caramelo);
+}
+
+.auth-body a:not(.btn) {
+  color: var(--c-marron);
+}
+.auth-body a:not(.btn):hover {
+  color: var(--c-tinta);
+}
