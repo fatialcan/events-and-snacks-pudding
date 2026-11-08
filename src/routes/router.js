@@ -8,6 +8,7 @@ const cocinaController = require('../controllers/cocinaController')
 const entregasController = require('../controllers/entregasController')
 const solicitudesController = require('../controllers/SolicitudesController')
 const ofertasController = require('../controllers/ofertasController')
+const { subirFoto } = require('../middlewares/uploadPlatillo')
 const { requireRole, requireArea } = require('../middlewares/authorization')
 
 const { isAuthenticated } = authController
@@ -37,9 +38,9 @@ router.post('/usuarios/:id/activar', soloAdmin, usersController.activar)
 
 // Menu: solo administrador
 router.get('/menu', soloAdmin, menuController.listar)
-router.get('/menu/agregar', soloAdmin, menuController.mostrarAgregar)
+router.get('/menu/agregar', soloAdmin, subirFoto, menuController.mostrarAgregar)
 router.post('/menu/agregar', soloAdmin, menuController.agregar)
-router.get('/menu/editar/:id', soloAdmin, menuController.mostrarEditar)
+router.get('/menu/editar/:id', soloAdmin, subirFoto, menuController.mostrarEditar)
 router.post('/menu/editar/:id', soloAdmin, menuController.actualizar)
 router.post('/menu/:id/desactivar', soloAdmin, menuController.desactivar)
 router.post('/menu/:id/activar', soloAdmin, menuController.activar)

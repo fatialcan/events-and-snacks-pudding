@@ -60,6 +60,7 @@ CREATE TABLE products (
   category_id      INT UNSIGNED NOT NULL,
   name             VARCHAR(100) NOT NULL,
   description      VARCHAR(255) NULL,
+  image            VARCHAR(255) NULL,           -- nombre del archivo de la foto
   price            DECIMAL(10,2) NOT NULL,
   available_from   DATE NULL,
   available_until  DATE NULL,
