@@ -1,4 +1,5 @@
 const conexion = require('../database/db')
+const { sesionAbierta } = require('../utils/caja')
 const { hoyMexico, etiquetaFecha } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
@@ -39,6 +40,7 @@ const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', curren
 // La vista lo guarda en una variable de JavaScript, asi agregar platillos a la comanda
 // no necesita ir al servidor en cada clic. El servidor vuelve a validar todo al cobrar.
 exports.mostrar = async (req, res) => {
+    if (!(await sesionAbierta(db, req.user.id))) return res.redirect('/caja?error=sinCaja')
      // "hoy" en hora de Mexico (ver utils/fechas.js). Se usa para ofertas y platillos de temporada.
      const hoy = hoyMexico()
      const [productos] = await db.query(
@@ -145,18 +147,7 @@ exports.mostrar = async (req, res) => {
 
 // ===================== COBRO (HU-08, HU-11, HU-12) =====================
 
-// Cada cajero trabaja con su propia sesion de caja (cash_sessions). payments exige una.
-// En el sprint 4 se agrega la pantalla "abrir caja" con fondo inicial y el corte;
-// por ahora, si no tiene una abierta, se abre una automaticamente con fondo $0.
-async function obtenerSesionAbierta(cx, userId) {
-  const [abiertas] = await cx.query(
-    'SELECT id FROM cash_sessions WHERE user_id = ? AND closed_at IS NULL ORDER BY id DESC LIMIT 1',
-    [userId]
-  )
-  if (abiertas.length > 0) return abiertas[0].id
-  const [nueva] = await cx.query('INSERT INTO cash_sessions (user_id, opening_amount) VALUES (?, 0)', [userId])
-  return nueva.insertId
-}
+
 
 // POST /caja/comida-rapida/cobrar   (JSON, lo llama el JavaScript de la vista con fetch)
 // Llega:  { tipo, mesa, nombre, items: [{ producto_id, cantidad, quitar: [ids], toppings: [ids] }],
@@ -288,7 +279,13 @@ exports.cobrar = async (req, res) => {
     try {
       await cx.beginTransaction()
 
-      const sesionId = await obtenerSesionAbierta(cx, req.user.id)
+      // Sin caja abierta no se puede cobrar (se abre en "Mi caja"). El true final bloquea la
+      // sesión: si en otra pestaña se hace el corte, el cobro espera y no cae en una caja cerrada.
+      const sesionId = await sesionAbierta(cx, req.user.id, true)
+      if (!sesionId) {
+        await cx.rollback()
+        return res.status(409).json({ ok: false, errores: ['Primero abre tu caja en "Mi caja" para poder cobrar.'] })
+      }
 
       // La comanda nace 'pendiente': asi la vera cocina en el sprint 3 (orden de llegada)
       const [comanda] = await cx.query(

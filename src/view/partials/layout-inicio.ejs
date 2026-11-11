@@ -27,7 +27,7 @@
       <div class="sidebar-seccion">Menú</div>
       <nav class="sidebar-nav">
         <% menu.forEach(op => {
-             const activo = op.ruta === '/' ? rutaActual === '/' : rutaActual.startsWith(op.ruta) %>
+             const activo = (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta : rutaActual.startsWith(op.ruta) %>
           <a href="<%= op.ruta %>" class="sidebar-item <%= activo ? 'active' : '' %>">
             <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
           </a>

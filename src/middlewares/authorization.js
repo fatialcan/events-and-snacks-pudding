@@ -40,14 +40,17 @@ function construirMenu(user) {
   const opciones = [
     { titulo: 'Inicio', icono: 'bi-house-door-fill', ruta: '/', visible: true },
     { titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Cortes de caja', icono: 'bi-receipt', ruta: '/cortes', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Mi caja', icono: 'bi-cash-stack', ruta: '/caja', exacta: true, visible: tieneRol(user, 'cajero', 'administrador') },
     { titulo: 'Caja comida rápida', etiqueta: 'Comida rápida', grupo: 'caja', icono: 'bi-fork-knife', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
     { titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
     { titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') },
     { titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
     { titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
-    { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
-    { titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') }
+    
   ]
   return opciones.filter((o) => o.visible)
 }

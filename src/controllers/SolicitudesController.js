@@ -1,16 +1,19 @@
 const conexion = require('../database/db')
+const { aCentavos, sesionAbierta, resumenSesion } = require('../utils/caja')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
 
 const MENSAJES_OK = {
-  aprobada: 'Solicitud aprobada: la comanda quedó cancelada',
+  aprobada: 'Solicitud aprobada: la comanda quedó cancelada y la devolución se registró en la caja del cajero',
   rechazada: 'Solicitud rechazada: la comanda sigue su curso'
 }
 const MENSAJES_ERROR = {
   noExiste: 'La solicitud no existe o ya fue resuelta por otro administrador',
   sinComentario: 'Para rechazar escribe el motivo del rechazo',
-  yaNoPendiente: 'La comanda ya no estaba pendiente (cocina la empezó), por eso la solicitud se rechazó automáticamente'
+  yaNoPendiente: 'La comanda ya no estaba pendiente (cocina la empezó), por eso la solicitud se rechazó automáticamente',
+  sinCaja: 'No se puede aprobar: el cajero que la solicitó no tiene una caja abierta. Pídele que abra su caja y vuelve a aprobar.',
+  sinEfectivo: 'No se puede aprobar: en la caja del cajero no hay suficiente efectivo para devolver. Pídele que registre una entrada de efectivo, o rechaza la solicitud.'
 }
 
 const formatoFecha = (() => {
@@ -96,7 +99,9 @@ exports.listar = async (req, res) => {
   const [pendientes] = await db.query(
     `SELECT ar.id, ar.type, ar.reason, ar.created_at, o.id AS comanda, o.type AS tipo_comanda,
             o.table_number, o.customer_name, o.status AS estado_comanda,
-            solicitante.name AS solicitante, ${SQL_TOTAL} AS total
+            solicitante.name AS solicitante, ${SQL_TOTAL} AS total,
+            (SELECT p.method FROM payments p
+              WHERE p.order_id = o.id AND p.kind = 'cobro' ORDER BY p.id LIMIT 1) AS metodo_pago
        FROM approval_requests ar
        JOIN orders o ON o.id = ar.order_id
        JOIN users solicitante ON solicitante.id = ar.requested_by
@@ -124,6 +129,7 @@ exports.listar = async (req, res) => {
       destino: destino(r),
       cliente: r.customer_name,
       total: formatoDinero.format(Number(r.total)),
+      metodo: r.metodo_pago,
       motivo: r.reason,
       solicitante: r.solicitante,
       fecha: formatoFecha.format(r.created_at)
@@ -146,13 +152,17 @@ exports.listar = async (req, res) => {
 // dos administradores no la resuelvan a la vez. Devuelve null si ya no esta pendiente.
 async function tomarSolicitud(cx, id) {
   const [filas] = await cx.query(
-    `SELECT id, order_id FROM approval_requests WHERE id = ? AND status = 'pendiente' FOR UPDATE`, [id]
+    `SELECT id, order_id, requested_by FROM approval_requests WHERE id = ? AND status = 'pendiente' FOR UPDATE`, [id]
   )
   return filas.length ? filas[0] : null
 }
 
 // POST /solicitudes/:id/aprobar   (comentario opcional)
-// Aprobar = la comanda pasa a 'cancelada'. La devolucion del dinero se registra en el sprint 4.
+// Aprobar = la comanda pasa a 'cancelada' Y se registra la DEVOLUCION del dinero (sprint 4):
+//   - por el mismo medio de pago con que se cobro,
+//   - en la caja ABIERTA del cajero que pidio la cancelacion (de ahi sale el dinero),
+//   - ligada a esta solicitud (payments.approval_request_id): sin aprobacion no hay devolucion.
+// Todo va en una sola transaccion: si no se puede devolver, la comanda tampoco se cancela.
 exports.aprobar = async (req, res) => {
   const id = Number(req.params.id)
   const comentario = String(req.body.comentario || '').trim().slice(0, 255) || null
@@ -187,11 +197,47 @@ exports.aprobar = async (req, res) => {
       return res.redirect('/solicitudes?error=yaNoPendiente')
     }
 
+    // ---- Devolucion del dinero ----
+    // El pago original de la comanda (el cobro): de ahi salen el medio de pago y el monto.
+    const [cobros] = await cx.query(
+      `SELECT id, method, amount FROM payments
+        WHERE order_id = ? AND kind = 'cobro' ORDER BY id LIMIT 1`,
+      [solicitud.order_id]
+    )
+    const cobro = cobros[0]
+
+    if (cobro) {
+      // El dinero sale de la caja abierta del cajero que lo solicito. FOR UPDATE (true): si en
+      // otra pestaña esta cobrando o haciendo su corte, esta operacion espera su turno.
+      const sesionId = await sesionAbierta(cx, solicitud.requested_by, true)
+      if (!sesionId) {
+        await cx.rollback() // deshace tambien la cancelacion de la comanda
+        return res.redirect('/solicitudes?error=sinCaja')
+      }
+
+      // Si se devuelve en efectivo, ese efectivo tiene que estar en el cajon
+      if (cobro.method === 'efectivo') {
+        const resumen = await resumenSesion(cx, sesionId)
+        if (aCentavos(cobro.amount) > resumen.saldo) {
+          await cx.rollback()
+          return res.redirect('/solicitudes?error=sinEfectivo')
+        }
+      }
+
+      await cx.query(
+        `INSERT INTO payments (cash_session_id, kind, concept, method, amount, order_id, approval_request_id)
+         VALUES (?, 'devolucion', 'comanda', ?, ?, ?, ?)`,
+        [sesionId, cobro.method, cobro.amount, solicitud.order_id, id]
+      )
+    }
+
+    // payment_id y amount dejan en la solicitud QUE pago se devolvio y cuanto
     await cx.query(
       `UPDATE approval_requests
-          SET status = 'aprobada', reviewed_by = ?, reviewed_at = NOW(), review_comment = ?
+          SET status = 'aprobada', reviewed_by = ?, reviewed_at = NOW(), review_comment = ?,
+              payment_id = ?, amount = ?
         WHERE id = ?`,
-      [req.user.id, comentario, id]
+      [req.user.id, comentario, cobro ? cobro.id : null, cobro ? cobro.amount : null, id]
     )
     await cx.commit()
     return res.redirect('/solicitudes?ok=aprobada')

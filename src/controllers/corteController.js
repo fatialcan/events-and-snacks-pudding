@@ -1,0 +1,253 @@
+const conexion = require('../database/db')
+const { aCentavos, leerMonto, sesionAbierta, detalleCorte, listarCortes, AREAS, METODOS } = require('../utils/caja')
+const { leerFecha } = require('../utils/fechas')
+
+// Version con promesas del pool, igual que en los demas controladores
+const db = conexion.promise()
+
+const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+const dinero = (centavos) => formatoDinero.format(centavos / 100)
+
+const formatoFecha = (() => {
+  try {
+    return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Mexico_City' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+  }
+})()
+
+const MENSAJES_OK = {
+  cerrada: 'Caja cerrada. Este es tu corte del día.'
+}
+const MENSAJES_ERROR = {
+  sinCaja: 'No tienes una caja abierta.',
+  contadoInvalido: 'Captura el efectivo contado (0 o más, máximo 2 decimales).'
+}
+
+
+// Arma TODO lo que necesita la vista corte.ejs para una sesion de caja (abierta o cerrada).
+// Los calculos viven en utils/caja.js (en centavos); aqui solo se les da formato de pesos.
+// Devuelve null si la sesion no existe.
+async function armarCorte(sesionId) {
+  const [[s]] = await db.query(
+    `SELECT cs.id, cs.user_id, cs.opened_at, cs.closed_at, cs.counted_cash, u.name AS cajero
+       FROM cash_sessions cs
+       JOIN users u ON u.id = cs.user_id
+      WHERE cs.id = ?`,
+    [sesionId]
+  )
+  if (!s) return null
+
+  const d = await detalleCorte(db, sesionId)
+  const esperado = d.caja.saldo // efectivo que DEBERIA haber en el cajon
+
+  const [movimientos] = await db.query(
+    `SELECT type, amount, reason, created_at
+       FROM cash_movements
+      WHERE cash_session_id = ?
+      ORDER BY id ASC`,
+    [sesionId]
+  )
+
+  const corte = {
+    id: s.id,
+    userId: s.user_id,
+    cajero: s.cajero,
+    abierta: formatoFecha.format(s.opened_at),
+    cerrada: s.closed_at ? formatoFecha.format(s.closed_at) : null,
+    // Solo hay efectivo contado cuando la caja ya se cerro
+    contado: null,
+    diferencia: null,
+    estado: null
+  }
+  if (s.counted_cash !== null) {
+    const contado = aCentavos(s.counted_cash)
+    const diferencia = contado - esperado
+    corte.contado = dinero(contado)
+    corte.diferencia = dinero(Math.abs(diferencia))
+    corte.estado = diferencia === 0 ? 'cuadra' : diferencia > 0 ? 'sobrante' : 'faltante'
+  }
+
+  return {
+    corte,
+    caja: {
+      fondo: dinero(d.caja.fondo),
+      cobros: dinero(d.caja.cobros),
+      entradas: dinero(d.caja.entradas),
+      salidas: dinero(d.caja.salidas),
+      devoluciones: dinero(d.caja.devoluciones),
+      esperado: dinero(esperado),
+      // El mismo monto en centavos (numero): lo usa el aviso en vivo de la pantalla del corte
+      esperadoCentavos: esperado
+    },
+    // Una fila por area (comida rapida, brincolines, espacios) con una columna por forma de pago
+    areas: AREAS.map((area) => ({
+      clave: area,
+      ...Object.fromEntries(METODOS.map((m) => [m, dinero(d.cobros.areas[area][m])])),
+      total: dinero(d.cobros.areas[area].total)
+    })),
+    totalesMetodo: {
+      ...Object.fromEntries(METODOS.map((m) => [m, dinero(d.cobros.metodos[m])])),
+      total: dinero(d.cobros.total)
+    },
+    devoluciones: { n: d.devoluciones.n, total: dinero(d.devoluciones.total) },
+    cancelaciones: { n: d.cancelaciones.n, total: dinero(d.cancelaciones.total) },
+    movimientos: movimientos.map((m) => ({
+      tipo: m.type,
+      monto: dinero(aCentavos(m.amount)),
+      motivo: m.reason,
+      hora: formatoFecha.format(m.created_at)
+    }))
+  }
+}
+
+
+// ===================== VISTA PREVIA DEL CORTE (HU-17) =====================
+
+// GET /corte
+// Muestra el resumen de la caja ABIERTA y pide el efectivo contado. Todavia no cierra nada.
+exports.previa = async (req, res) => {
+  const sesionId = await sesionAbierta(db, req.user.id)
+  if (!sesionId) return res.redirect('/caja?error=sinCaja')
+
+  const datos = await armarCorte(sesionId)
+  res.render('corte', {
+    modo: 'previa',
+    ...datos,
+    mensajeOk: '',
+    mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+
+// ===================== CERRAR CAJA = HACER EL CORTE (HU-17) =====================
+
+// POST /corte   { contado }
+// Guarda el efectivo contado y cierra la sesion (closed_at). Despues de esto la sesion ya no
+// recibe cobros ni movimientos: sus numeros quedan CONGELADOS, por eso esperado y diferencia
+// no se guardan, se calculan siempre igual.
+exports.cerrar = async (req, res) => {
+  // El efectivo contado SI puede ser $0 (permitirCero = true)
+  const centavos = leerMonto(req.body && req.body.contado, true)
+  if (centavos === null) return res.redirect('/corte?error=contadoInvalido')
+
+  const cx = await db.getConnection()
+  try {
+    await cx.beginTransaction()
+
+    // FOR UPDATE: si en otra pestaña se esta cobrando o registrando un movimiento, el corte
+    // espera a que termine; y esas operaciones ya no encuentran la caja abierta despues.
+    const sesionId = await sesionAbierta(cx, req.user.id, true)
+    if (!sesionId) {
+      await cx.rollback()
+      return res.redirect('/caja?error=sinCaja')
+    }
+
+    await cx.query(
+      'UPDATE cash_sessions SET closed_at = NOW(), counted_cash = ? WHERE id = ? AND closed_at IS NULL',
+      [centavos / 100, sesionId]
+    )
+    await cx.commit()
+    // Despues del corte se va al inicio; el numero del corte viaja para mostrar el aviso
+    return res.redirect('/?corte=' + sesionId)
+  } catch (error) {
+    await cx.rollback()
+    throw error
+  } finally {
+    cx.release()
+  }
+}
+
+
+// ===================== DETALLE DE UN CORTE (HU-17, y despues HU-18) =====================
+
+// GET /cortes/:id
+// Solo lectura. Lo puede ver el cajero DUEÑO de la caja y cualquier administrador.
+// Cualquier otro recibe "no encontrado", como si el corte no existiera.
+exports.detalle = async (req, res) => {
+  const datos = await armarCorte(Number(req.params.id))
+  const esDuenio = datos && datos.corte.userId === req.user.id
+  if (!datos || (!esDuenio && req.user.role !== 'administrador')) {
+    return res.status(404).render('error', {
+      titulo: 'Corte no encontrado',
+      mensaje: 'Ese corte no existe o no tienes permiso para verlo.'
+    })
+  }
+
+  // Si la caja sigue abierta, el dueño ve la pantalla para hacer el corte
+  if (!datos.corte.cerrada && esDuenio) return res.redirect('/corte')
+
+  res.render('corte', {
+    modo: 'detalle',
+    ...datos,
+    mensajeOk: MENSAJES_OK[req.query.ok] || '',
+    mensajeError: ''
+  })
+}
+
+
+// ===================== ADMINISTRADOR: CONSULTAR CORTES  =====================
+
+// GET /cortes?cajero=&desde=&hasta=
+// Lista los cortes de TODOS los cajeros (los mas recientes primero, maximo 100). Los filtros
+// son opcionales y viajan en la URL (GET), asi el administrador puede guardar o compartir la busqueda.
+// Cada fila lleva a /cortes/:id, el mismo detalle de solo lectura que ve el cajero.
+exports.listar = async (req, res) => {
+  const q = req.query
+  const cajeroId = Number.isInteger(Number(q.cajero)) && Number(q.cajero) > 0 ? Number(q.cajero) : null
+  let desde = leerFecha(q.desde) // null = vacia, false = no valida, o 'AAAA-MM-DD'
+  let hasta = leerFecha(q.hasta)
+
+  let mensajeError = ''
+  if (desde === false || hasta === false) {
+    mensajeError = 'Alguna de las fechas no es válida, se ignoraron las fechas.'
+    desde = null
+    hasta = null
+  } else if (desde && hasta && desde > hasta) {
+    mensajeError = 'La fecha "desde" es posterior a la fecha "hasta".'
+    desde = null
+    hasta = null
+  }
+
+  const filas = await listarCortes(db, { cajeroId, desde, hasta })
+
+  // Cajeros que ya han abierto alguna caja (para el filtro)
+  const [cajeros] = await db.query(
+    `SELECT DISTINCT u.id, u.name
+       FROM users u JOIN cash_sessions cs ON cs.user_id = u.id
+      ORDER BY u.name`
+  )
+
+  const cortes = filas.map((f) => {
+    let estado = 'abierta'
+    let diferencia = ''
+    if (f.contado !== null) {
+      const dif = f.contado - f.esperado
+      estado = dif === 0 ? 'cuadra' : dif > 0 ? 'sobrante' : 'faltante'
+      diferencia = dinero(Math.abs(dif))
+    }
+    return {
+      id: f.id,
+      cajero: f.cajero,
+      abierta: formatoFecha.format(f.abierta),
+      cerrada: f.cerrada ? formatoFecha.format(f.cerrada) : null,
+      cobros: dinero(f.cobrosTotal),
+      esperado: dinero(f.esperado),
+      contado: f.contado === null ? null : dinero(f.contado),
+      diferencia,
+      estado
+    }
+  })
+
+  res.render('cortes', {
+    cortes,
+    cajeros,
+    filtros: { cajero: cajeroId, desde: desde || '', hasta: hasta || '' },
+    resumen: {
+      total: cortes.length,
+      abiertas: cortes.filter((c) => c.estado === 'abierta').length,
+      conDiferencia: cortes.filter((c) => c.estado === 'sobrante' || c.estado === 'faltante').length
+    },
+    mensajeError
+  })
+}

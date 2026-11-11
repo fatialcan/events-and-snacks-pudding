@@ -18,6 +18,10 @@
         <div class="text-muted small mb-2">
           <i class="bi bi-person"></i> <%= s.cliente %> · Total <strong><%= s.total %></strong>
         </div>
+        <div class="small mb-2">
+          <i class="bi bi-arrow-counterclockwise"></i> Se devuelve <strong><%= s.total %></strong> por
+          <strong><%= { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia' }[s.metodo] || 'el mismo medio de pago' %></strong>
+        </div>
         <div class="small mb-1"><strong>Motivo:</strong> <%= s.motivo %></div>
         <div class="small text-muted mb-3">
           Solicitó <%= s.solicitante %> · <%= s.fecha %>
@@ -86,7 +90,7 @@
       const aprobar = boton.classList.contains('btn-aprobar')
 
       const r = await Swal.fire(aprobar
-        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: 'La comanda quedará cancelada.',
+        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: 'La comanda quedará cancelada y se devolverá el dinero por el mismo medio de pago, desde la caja del cajero que la solicitó.',
             showCancelButton: true, confirmButtonText: 'Sí, aprobar', cancelButtonText: 'Volver' }
         : { icon: 'warning', title: 'Rechazar la solicitud', input: 'text', inputPlaceholder: 'Motivo del rechazo',
             inputAttributes: { maxlength: 255 }, showCancelButton: true, confirmButtonText: 'Rechazar',

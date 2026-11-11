@@ -1,0 +1,92 @@
+<%# Cortes de caja: el administrador consulta los cortes de TODOS los cajeros.
+    El controlador (corteController.listar) manda:
+      cortes   -> una fila por caja (abierta o cerrada), con el dinero ya formateado
+      cajeros  -> para el filtro
+      filtros  -> lo que se eligio (para dejar el formulario como estaba)
+      resumen  -> conteos de arriba %>
+<%- include('partials/head', { titulo: 'Cortes de caja' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Cortes de caja' }) %>
+
+<%# ---------- FILTROS (formulario GET: los filtros viajan en la URL) ---------- %>
+<div class="card shadow-sm p-3 mb-3">
+  <form method="GET" action="/cortes" class="row g-2 align-items-end">
+    <div class="col-sm-6 col-lg-4">
+      <label for="cajero" class="form-label mb-1">Cajero</label>
+      <select class="form-select" id="cajero" name="cajero">
+        <option value="">Todos</option>
+        <% cajeros.forEach(c => { %>
+          <option value="<%= c.id %>" <%= filtros.cajero === c.id ? 'selected' : '' %>><%= c.name %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="col-sm-3 col-lg-2">
+      <label for="desde" class="form-label mb-1">Desde</label>
+      <input type="date" class="form-control" id="desde" name="desde" value="<%= filtros.desde %>">
+    </div>
+    <div class="col-sm-3 col-lg-2">
+      <label for="hasta" class="form-label mb-1">Hasta</label>
+      <input type="date" class="form-control" id="hasta" name="hasta" value="<%= filtros.hasta %>">
+    </div>
+    <div class="col-auto d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-funnel-fill"></i> Filtrar</button>
+      <a href="/cortes" class="btn btn-outline-secondary">Limpiar</a>
+    </div>
+  </form>
+  <small class="text-muted mt-2">Las fechas filtran por el día en que se abrió la caja.</small>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <span class="badge text-bg-light border"><%= resumen.total %> corte(s)</span>
+  <span class="badge text-bg-light border"><%= resumen.abiertas %> caja(s) abierta(s)</span>
+  <span class="badge text-bg-light border"><%= resumen.conDiferencia %> con diferencia</span>
+</div>
+
+<%# ---------- LISTADO ---------- %>
+<div class="card shadow-sm p-3">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Corte</th><th>Cajero</th><th>Apertura</th><th>Cierre</th>
+          <th class="text-end">Cobros</th><th class="text-end">Esperado</th><th class="text-end">Contado</th>
+          <th>Diferencia</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (cortes.length === 0) { %>
+          <tr><td colspan="9" class="text-center text-muted py-4">No hay cortes con esos filtros</td></tr>
+        <% } %>
+        <% cortes.forEach(c => { %>
+          <tr>
+            <td>#<%= String(c.id).padStart(4, '0') %></td>
+            <td><%= c.cajero %></td>
+            <td><%= c.abierta %></td>
+            <td><%= c.cerrada || '—' %></td>
+            <td class="text-end"><%= c.cobros %></td>
+            <td class="text-end"><%= c.esperado %></td>
+            <td class="text-end"><%= c.contado || '—' %></td>
+            <td>
+              <% if (c.estado === 'abierta') { %><span class="badge text-bg-secondary">Caja abierta</span>
+              <% } else if (c.estado === 'cuadra') { %><span class="badge text-bg-success">Cuadra</span>
+              <% } else if (c.estado === 'sobrante') { %><span class="badge text-bg-warning">Sobrante · <%= c.diferencia %></span>
+              <% } else { %><span class="badge text-bg-danger">Faltante · <%= c.diferencia %></span><% } %>
+            </td>
+            <td class="text-end">
+              <a href="/cortes/<%= c.id %>" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye"></i> Ver</a>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<small class="text-muted d-block mt-2">Se muestran los 100 cortes más recientes. En una caja abierta, "Esperado" es el efectivo que lleva hasta ahora.</small>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+</script>
+</body>
+</html>

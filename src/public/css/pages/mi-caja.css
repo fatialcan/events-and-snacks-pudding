@@ -1,0 +1,78 @@
+/* ==========================================================================
+   pages/mi-caja.css — pantalla "Mi caja" (apertura, saldo, entradas y salidas)
+   ========================================================================== */
+
+.mi-caja__saldo-rotulo {
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--c-texto-suave);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.mi-caja__saldo {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--c-tinta);
+  margin-bottom: 1rem;
+}
+
+.mi-caja__desglose td {
+  padding-left: 0;
+  padding-right: 0;
+  color: var(--c-texto);
+}
+
+/* Ventas con tarjeta / transferencia en Mi caja (informativo) */
+.mi-caja__otros {
+  font-size: .875rem;
+  color: var(--c-texto-suave);
+  border-top: 1px dashed var(--c-borde-fuerte);
+  padding-top: .6rem;
+  margin-bottom: .4rem;
+}
+
+/* Cuadritos del corte: devoluciones y cancelaciones */
+.corte-dato {
+  background: var(--c-amarillo-suave);
+  border: 1px solid var(--c-borde);
+  border-radius: .75rem;
+  padding: .75rem 1rem;
+  height: 100%;
+}
+.corte-dato__rotulo {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--c-texto-suave);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.corte-dato__valor {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--c-tinta);
+}
+
+/* Aviso en vivo de la diferencia al escribir el efectivo contado (pantalla del corte) */
+.corte-aviso {
+  border-radius: .6rem;
+  padding: .6rem 1rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.corte-aviso--cuadra {            /* justo: verde */
+  background: #E3F6EC;
+  color: var(--c-verde-texto);
+  border-color: var(--c-verde);
+}
+.corte-aviso--faltante {          /* menos dinero del esperado: rojo/rosa */
+  background: var(--c-rosa);
+  color: var(--c-rosa-texto);
+  border-color: var(--c-rojo);
+}
+.corte-aviso--sobrante {          /* mas dinero del esperado: amarillo */
+  background: var(--c-amarillo-suave);
+  color: var(--c-tinta);
+  border-color: var(--c-amarillo-hover);
+}

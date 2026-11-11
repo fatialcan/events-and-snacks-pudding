@@ -8,6 +8,8 @@ const cocinaController = require('../controllers/cocinaController')
 const entregasController = require('../controllers/entregasController')
 const solicitudesController = require('../controllers/SolicitudesController')
 const ofertasController = require('../controllers/ofertasController')
+const cajaController = require('../controllers/cajaController')
+const corteController = require('../controllers/corteController')
 const { subirFoto } = require('../middlewares/uploadPlatillo')
 const { requireRole, requireArea } = require('../middlewares/authorization')
 
@@ -66,6 +68,16 @@ router.post('/menu/toppings/:id/estado', soloAdmin, menuController.estadoTopping
 function modulo(titulo, icono, sprint) {
   return (req, res) => res.render('modulo', { titulo, icono, sprint })
 }
+
+// fondo de caja, movimientos, apertura y cierre de caja.
+const miCaja = [isAuthenticated, requireRole('cajero', 'administrador')]
+router.get('/caja', miCaja, cajaController.mostrar)
+router.post('/caja/abrir', miCaja, cajaController.abrir)
+router.post('/caja/movimientos', miCaja, cajaController.registrarMovimiento)
+router.get('/corte', miCaja, corteController.previa)
+router.post('/corte', miCaja, corteController.cerrar)
+router.get('/cortes/:id', miCaja, corteController.detalle)
+router.get('/cortes', soloAdmin, corteController.listar)
 
 const cajaComida = [isAuthenticated, requireArea('comida_rapida')]
 router.get('/caja/comida-rapida', cajaComida, comandasController.mostrar)
