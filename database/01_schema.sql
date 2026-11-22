@@ -184,6 +184,7 @@ CREATE TABLE bouncers (
   motors                TINYINT UNSIGNED NOT NULL,
   install_requirements  VARCHAR(255) NOT NULL,
   price                 DECIMAL(10,2) NOT NULL,       -- precio por dia
+  image                 VARCHAR(255) NULL,            -- nombre del archivo de la foto
   status                ENUM('disponible','rentado','en_verificacion','en_limpieza','danado')
                         NOT NULL DEFAULT 'disponible',
   active                TINYINT(1) NOT NULL DEFAULT 1, -- 0 = dado de baja
@@ -379,7 +380,9 @@ CREATE TABLE cash_movements (
   type             ENUM('entrada','salida') NOT NULL,
   amount           DECIMAL(10,2) NOT NULL,
   reason           VARCHAR(255) NOT NULL,
+  created_by       INT UNSIGNED NULL,        -- NUEVO: administrador que registró el movimiento
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_movements_session FOREIGN KEY (cash_session_id) REFERENCES cash_sessions(id),
+  CONSTRAINT fk_movements_creator FOREIGN KEY (created_by)      REFERENCES users(id),  -- NUEVO
   CONSTRAINT chk_movements_amount CHECK (amount > 0)
 );

@@ -1,0 +1,116 @@
+<%# Inventario de brincolines (HU-19): el administrador los consulta, agrega, edita y da de baja.
+    El controlador (brincolinesController.listar) manda: brincolines, filtroEstado, etiquetasEstado
+    y los mensajes. La foto es opcional: sin foto se muestra un icono. %>
+<%- include('partials/head', { titulo: 'Inventario de brincolines' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Inventario de brincolines' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+  <%# Filtro por GET (?estado=activos) %>
+  <form method="GET" action="/brincolines" class="d-flex gap-2 align-items-end">
+    <div>
+      <label class="form-label small mb-1">Estado</label>
+      <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="todos" <%= filtroEstado === 'todos' ? 'selected' : '' %>>Todos</option>
+        <option value="activos" <%= filtroEstado === 'activos' ? 'selected' : '' %>>Activos</option>
+        <option value="inactivos" <%= filtroEstado === 'inactivos' ? 'selected' : '' %>>Dados de baja</option>
+      </select>
+    </div>
+  </form>
+
+  <a href="/brincolines/agregar" class="btn btn-success">
+    <i class="bi bi-plus-circle-fill"></i> Agregar brincolín
+  </a>
+</div>
+
+<% if (brincolines.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted">
+    <i class="bi bi-balloon display-6"></i>
+    <p class="mt-2 mb-0">No hay brincolines con ese filtro.</p>
+  </div>
+<% } %>
+
+<div class="brincolin-grid">
+  <% brincolines.forEach(b => { %>
+    <div>
+      <div class="card brincolin-card h-100 <%= b.active ? '' : 'brincolin-card--baja' %>">
+
+        <%# Foto (o icono si no tiene). Las fotos se sirven desde /uploads/brincolines/ %>
+        <div class="brincolin-card__foto">
+          <% if (b.image) { %>
+            <img src="/uploads/brincolines/<%= b.image %>" alt="Foto de <%= b.name %>" loading="lazy">
+          <% } else { %>
+            <i class="bi bi-balloon-fill"></i>
+          <% } %>
+        </div>
+
+        <div class="p-3 d-flex flex-column flex-grow-1">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h6 class="mb-1"><%= b.name %></h6>
+            <% if (b.active) { %>
+              <span class="badge text-bg-success">Activo</span>
+            <% } else { %>
+              <span class="badge text-bg-secondary">Baja</span>
+            <% } %>
+          </div>
+
+          <div class="brincolin-card__datos">
+            <div><i class="bi bi-rulers"></i> <%= b.measures %></div>
+            <div><i class="bi bi-fan"></i> <%= b.motors %> motor<%= b.motors === 1 ? '' : 'es' %></div>
+            <div><i class="bi bi-tools"></i> <%= b.install_requirements %></div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <span class="brincolin-card__precio">$<%= Number(b.price).toFixed(2) %> <small>/ día</small></span>
+            <span class="badge badge-area"><%= etiquetasEstado[b.status] %></span>
+          </div>
+
+          <div class="d-flex gap-2 mt-3 pt-3 border-top mt-auto">
+            <a href="/brincolines/editar/<%= b.id %>" class="btn btn-sm btn-outline-primary flex-grow-1">
+              <i class="bi bi-pencil"></i> Editar
+            </a>
+            <form method="POST" action="/brincolines/<%= b.id %>/<%= b.active ? 'desactivar' : 'activar' %>"
+                  class="form-estado flex-grow-1" data-nombre="<%= b.name %>" data-accion="<%= b.active ? 'desactivar' : 'activar' %>">
+              <% if (b.active) { %>
+                <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-arrow-down-circle"></i> Dar de baja</button>
+              <% } else { %>
+                <button class="btn btn-sm btn-outline-success w-100"><i class="bi bi-arrow-up-circle"></i> Activar</button>
+              <% } %>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script src="/js/visor-foto.js"></script>
+<script>
+  // Confirmacion antes de dar de baja o activar un brincolin
+  document.querySelectorAll('.form-estado').forEach(form => {
+    form.addEventListener('submit', e => {
+      e.preventDefault()
+      const baja = form.dataset.accion === 'desactivar'
+      Swal.fire({
+        icon: 'question',
+        title: baja ? '¿Dar de baja el brincolín?' : '¿Activar el brincolín?',
+        text: baja
+          ? `${form.dataset.nombre} dejará de ofrecerse para rentas. Las rentas anteriores se conservan.`
+          : `${form.dataset.nombre} volverá a ofrecerse para rentas.`,
+        showCancelButton: true,
+        confirmButtonText: baja ? 'Sí, dar de baja' : 'Sí, activar',
+        cancelButtonText: 'Cancelar'
+      }).then(r => { if (r.isConfirmed) form.submit() })
+    })
+  })
+
+  // Mensaje despues de guardar, dar de baja, etc. (llega desde el controlador)
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/brincolines')
+</script>
+</body>
+</html>

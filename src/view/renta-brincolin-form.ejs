@@ -1,0 +1,184 @@
+<%# Registrar la renta de un brincolin (HU-21).
+    El controlador (rentaBrincolinesController.mostrarRentar / rentar) manda:
+      brincolin -> el brincolin elegido en la agenda
+      datos     -> lo capturado (fecha, nombre, telefono, calle, numero, colonia, cp, referencias, metodo, recibido, folio)
+      errores   -> lista de mensajes (vacia si todo va bien)
+      hoy       -> fecha de hoy (minimo del calendario)
+      montos    -> renta, garantia y total, en pesos (el servidor los calcula, no el navegador) %>
+<%- include('partials/head', { titulo: 'Rentar brincolín' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Rentar brincolín' }) %>
+<% const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n) %>
+
+<div class="row g-3 mx-auto" style="max-width: 1000px;">
+
+  <%# ---------- EL BRINCOLIN ELEGIDO ---------- %>
+  <div class="col-md-4">
+    <div class="brincolin-card">
+      <div class="brincolin-card__foto">
+        <% if (brincolin.image) { %>
+          <img src="/uploads/brincolines/<%= brincolin.image %>" alt="Foto de <%= brincolin.name %>">
+        <% } else { %>
+          <i class="bi bi-balloon-fill"></i>
+        <% } %>
+      </div>
+      <div class="brincolin-card__cuerpo">
+        <h6 class="brincolin-card__nombre"><%= brincolin.name %></h6>
+        <div class="brincolin-card__precio">$<%= Number(brincolin.price).toFixed(2) %> MXN <small>/ día</small></div>
+        <ul class="brincolin-card__datos">
+          <li><i class="bi bi-rulers"></i> <%= brincolin.measures %></li>
+          <li><i class="bi bi-fan"></i> <%= brincolin.motors %> motor<%= brincolin.motors === 1 ? '' : 'es' %></li>
+          <li><i class="bi bi-tools"></i> <%= brincolin.install_requirements %></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <%# ---------- FORMULARIO ---------- %>
+  <div class="col-md-8">
+    <div class="card shadow-sm p-4">
+      <% if (errores.length > 0) { %>
+        <div class="alert alert-danger">
+          <ul class="mb-0"><% errores.forEach(e => { %><li><%= e %></li><% }) %></ul>
+        </div>
+      <% } %>
+
+      <form method="POST" action="/caja/brincolines/<%= brincolin.id %>/rentar" id="form-renta" novalidate>
+
+        <h6><i class="bi bi-calendar-event"></i> Fecha</h6>
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label for="fecha" class="form-label">Fecha de la renta</label>
+            <input type="date" class="form-control" id="fecha" name="fecha" min="<%= hoy %>" value="<%= datos.fecha %>" required>
+            <div class="form-text">Si la cambias, revisa la agenda: el sistema vuelve a comprobar que siga libre.</div>
+          </div>
+        </div>
+
+        <h6 class="mt-4"><i class="bi bi-person"></i> Datos del cliente</h6>
+        <div class="row g-3 mb-3">
+          <div class="col-md-7">
+            <label for="nombre" class="form-label">Nombre</label>
+            <input type="text" class="form-control" id="nombre" name="nombre" maxlength="100" required value="<%= datos.nombre %>">
+          </div>
+          <div class="col-md-5">
+            <label for="telefono" class="form-label">Teléfono (10 dígitos)</label>
+            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="20" required value="<%= datos.telefono %>">
+          </div>
+        </div>
+
+        <h6 class="mt-4"><i class="bi bi-geo-alt"></i> Domicilio de entrega</h6>
+        <div class="row g-3 mb-3">
+          <div class="col-md-8">
+            <label for="calle" class="form-label">Calle</label>
+            <input type="text" class="form-control" id="calle" name="calle" maxlength="70" required value="<%= datos.calle %>">
+          </div>
+          <div class="col-md-4">
+            <label for="numero" class="form-label">Número</label>
+            <input type="text" class="form-control" id="numero" name="numero" maxlength="10" required
+                   placeholder="Ej. 123 o S/N" value="<%= datos.numero %>">
+          </div>
+          <div class="col-md-8">
+            <label for="colonia" class="form-label">Colonia</label>
+            <input type="text" class="form-control" id="colonia" name="colonia" maxlength="50" required value="<%= datos.colonia %>">
+          </div>
+          <div class="col-md-4">
+            <label for="cp" class="form-label">Código postal</label>
+            <input type="text" inputmode="numeric" class="form-control" id="cp" name="cp" maxlength="5" required
+                   placeholder="5 dígitos" value="<%= datos.cp %>">
+          </div>
+          <div class="col-12">
+            <label for="referencias" class="form-label">Referencias <span class="text-muted small">(opcional)</span></label>
+            <input type="text" class="form-control" id="referencias" name="referencias" maxlength="80"
+                   placeholder="Ej. casa azul, frente a la tienda" value="<%= datos.referencias %>">
+          </div>
+        </div>
+
+        <h6 class="mt-4"><i class="bi bi-cash-coin"></i> Cobro</h6>
+        <table class="table table-sm mb-3">
+          <tr><td>Renta del brincolín (1 día)</td><td class="text-end"><%= dinero(montos.renta) %></td></tr>
+          <tr><td>Cuota de garantía <small class="text-muted">(se devuelve si el brincolín regresa en buen estado)</small></td>
+              <td class="text-end"><%= dinero(montos.garantia) %></td></tr>
+          <tr class="fw-bold"><td>Total a cobrar</td><td class="text-end"><%= dinero(montos.total) %></td></tr>
+        </table>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label for="metodo" class="form-label">Forma de pago</label>
+            <select class="form-select" id="metodo" name="metodo">
+              <option value="efectivo" <%= datos.metodo === 'efectivo' ? 'selected' : '' %>>Efectivo</option>
+              <option value="tarjeta" <%= datos.metodo === 'tarjeta' ? 'selected' : '' %>>Tarjeta</option>
+              <option value="transferencia" <%= datos.metodo === 'transferencia' ? 'selected' : '' %>>Transferencia</option>
+            </select>
+          </div>
+          <div class="col-md-4" id="grupo-recibido">
+            <label for="recibido" class="form-label">Efectivo recibido</label>
+            <div class="input-group">
+              <span class="input-group-text">$</span>
+              <input type="text" inputmode="decimal" class="form-control" id="recibido" name="recibido" placeholder="0.00" value="<%= datos.recibido %>">
+            </div>
+            <div class="form-text">Cambio: <strong id="cambio">$0.00</strong></div>
+          </div>
+          <div class="col-md-8" id="grupo-folio" hidden>
+            <label for="folio" class="form-label">Folio del pago</label>
+            <input type="text" class="form-control" id="folio" name="folio" maxlength="50" value="<%= datos.folio %>">
+          </div>
+        </div>
+
+        <div class="d-flex gap-2 justify-content-end">
+          <a href="/caja/brincolines?fecha=<%= datos.fecha %>" class="btn btn-outline-secondary">Cancelar</a>
+          <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Registrar renta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  const TOTAL = <%- JSON.stringify(montos.total) %>
+  const form = document.getElementById('form-renta')
+  const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+
+  // Efectivo pide "recibido" y calcula el cambio; tarjeta/transferencia piden el folio
+  function actualizarPago() {
+    const efectivo = form.metodo.value === 'efectivo'
+    document.getElementById('grupo-recibido').hidden = !efectivo
+    document.getElementById('grupo-folio').hidden = efectivo
+    const recibido = parseFloat(form.recibido.value)
+    document.getElementById('cambio').textContent = dinero(Number.isFinite(recibido) && recibido > TOTAL ? recibido - TOTAL : 0)
+  }
+  form.metodo.addEventListener('change', actualizarPago)
+  form.recibido.addEventListener('input', actualizarPago)
+  actualizarPago()
+
+  // Validacion rapida en el navegador (el servidor vuelve a validar todo) y confirmacion
+  form.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const faltas = []
+    if (!form.fecha.value) faltas.push('Elige la fecha.')
+    if (!form.nombre.value.trim()) faltas.push('Escribe el nombre del cliente.')
+    if (!/^\d{10}$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('El teléfono debe tener 10 dígitos.')
+    if (!form.calle.value.trim()) faltas.push('Escribe la calle.')
+    if (!form.numero.value.trim()) faltas.push('Escribe el número del domicilio (o S/N).')
+    if (!form.colonia.value.trim()) faltas.push('Escribe la colonia.')
+    if (!/^\d{5}$/.test(form.cp.value.trim())) faltas.push('El código postal debe tener 5 dígitos.')
+    if (form.metodo.value === 'efectivo') {
+      if (!(parseFloat(form.recibido.value) >= TOTAL)) faltas.push('El efectivo recibido no cubre el total.')
+    } else if (!form.folio.value.trim()) {
+      faltas.push('Captura el folio del pago.')
+    }
+    if (faltas.length > 0) {
+      Swal.fire({ icon: 'warning', title: 'Revisa los datos', html: faltas.map(f => '• ' + f).join('<br>') })
+      return
+    }
+    Swal.fire({
+      icon: 'question',
+      title: '¿Registrar la renta?',
+      html: 'Se cobrarán <strong>' + dinero(TOTAL) + '</strong> (renta + garantía).<br>No se admiten cancelaciones.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, registrar',
+      cancelButtonText: 'Volver'
+    }).then((r) => { if (r.isConfirmed) form.submit() })
+  })
+</script>
+</body>
+</html>

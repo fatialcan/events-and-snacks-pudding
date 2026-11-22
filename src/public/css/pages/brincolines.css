@@ -1,0 +1,156 @@
+/* ==========================================================================
+   pages/brincolines.css — brincolines: tarjetas de catalogo (foto grande, sin marco) y formulario
+   Lo usan el inventario del administrador (brincolines.ejs) y la agenda del cajero (caja-brincolines.ejs).
+   ========================================================================== */
+
+/* La tarjeta no lleva marco ni fondo: la foto es la protagonista y el texto va debajo */
+.brincolin-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.brincolin-card--baja {
+  opacity: .6;
+}
+
+/* FOTO. Para cambiar su forma, cambia solo aspect-ratio:
+     1 / 1  = cuadrada (como el catalogo de referencia)     4 / 3 = mas baja y ancha
+   La imagen va en posicion absoluta para que NUNCA estire la tarjeta (aunque la foto sea vertical);
+   object-fit: cover la recorta sin deformarla. */
+.brincolin-card__foto {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: var(--c-amarillo-suave);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-caramelo);
+  font-size: 4rem;
+}
+.brincolin-card__foto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Insignia encima de la foto (esquina superior izquierda): Activo / Baja / Libre / Ocupado */
+.brincolin-card__insignia {
+  position: absolute;
+  top: .6rem;
+  left: .6rem;
+  z-index: 1;
+  font-size: 1rem;
+  padding: .5em .9em;
+  font-weight: 600;
+}
+
+/* Texto debajo de la foto */
+.brincolin-card__cuerpo {
+  padding: .85rem .15rem 0;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+.brincolin-card__nombre {
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--c-tinta);
+  margin-bottom: .2rem;
+}
+.brincolin-card__precio {
+  font-size: .95rem;
+  font-weight: 800;
+  color: var(--c-tinta);
+  margin-bottom: .5rem;
+}
+.brincolin-card__precio small {
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--c-texto-suave);
+}
+
+/* Especificaciones: medidas, motores, requisitos de instalacion */
+.brincolin-card__datos {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .6rem;
+  font-size: .85rem;
+  color: var(--c-texto-suave);
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+.brincolin-card__datos i {
+  color: var(--c-marron);
+  margin-right: .25rem;
+}
+
+.brincolin-card__acciones {
+  display: flex;
+  gap: .5rem;
+  margin-top: auto;
+  padding-top: .5rem;
+}
+
+/* Vista previa de la foto en el formulario */
+.brincolin-form__vista {
+  position: relative;
+  width: 160px;
+  height: 120px;
+  border-radius: .75rem;
+  border: 1px solid var(--c-borde);
+  background: var(--c-amarillo-suave);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--c-caramelo);
+  font-size: 2.5rem;
+}
+.brincolin-form__vista img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 4 tarjetas por fila en inventario (admin) y agenda (cajero); en pantallas chicas baja a 2 y 1 */
+.brincolin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+}
+@media (max-width: 1199.98px) { .brincolin-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 991.98px)  { .brincolin-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 575.98px)  { .brincolin-grid { grid-template-columns: 1fr; } }
+
+/* La foto se puede tocar para verla en grande */
+.brincolin-card__foto img { cursor: zoom-in; }
+
+/* Visor de foto: solo la imagen, sin recuadro blanco */
+.visor-foto {
+  box-shadow: none;
+  background: transparent;
+}
+.visor-foto__img {
+  max-width: 90vw;
+  max-height: 88vh;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border-radius: 0;
+}
+/* La X se queda blanca y a la esquina de la pantalla, no dentro de la foto */
+.visor-foto__cerrar {
+  position: fixed;
+  top: 1rem;
+  right: 1.5rem;
+  color: #fff;
+  font-size: 2.5rem;
+}
+.visor-foto__cerrar:hover { color: #ddd; }

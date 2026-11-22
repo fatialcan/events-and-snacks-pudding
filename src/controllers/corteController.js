@@ -1,6 +1,6 @@
 const conexion = require('../database/db')
 const { aCentavos, leerMonto, sesionAbierta, detalleCorte, listarCortes, AREAS, METODOS } = require('../utils/caja')
-const { leerFecha } = require('../utils/fechas')
+const { leerFecha, hoyMexico, PERIODOS, rangoPeriodo, textoPeriodo } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -17,7 +17,7 @@ const formatoFecha = (() => {
 })()
 
 const MENSAJES_OK = {
-  cerrada: 'Caja cerrada. Este es tu corte del día.'
+  cerrada: 'Caja cerrada.'
 }
 const MENSAJES_ERROR = {
   sinCaja: 'No tienes una caja abierta.',
@@ -42,10 +42,11 @@ async function armarCorte(sesionId) {
   const esperado = d.caja.saldo // efectivo que DEBERIA haber en el cajon
 
   const [movimientos] = await db.query(
-    `SELECT type, amount, reason, created_at
-       FROM cash_movements
-      WHERE cash_session_id = ?
-      ORDER BY id ASC`,
+    `SELECT m.type, m.amount, m.reason, m.created_at, a.name AS registro
+       FROM cash_movements m
+       LEFT JOIN users a ON a.id = m.created_by
+      WHERE m.cash_session_id = ?
+      ORDER BY m.id ASC`,
     [sesionId]
   )
 
@@ -96,25 +97,36 @@ async function armarCorte(sesionId) {
       tipo: m.type,
       monto: dinero(aCentavos(m.amount)),
       motivo: m.reason,
+      registro: m.registro || '—', // movimientos anteriores no guardaban quien los registro
       hora: formatoFecha.format(m.created_at)
     }))
   }
 }
 
 
-// ===================== VISTA PREVIA DEL CORTE (HU-17) =====================
+// ===================== CORTE A CIEGAS (HU-17) =====================
 
 // GET /corte
-// Muestra el resumen de la caja ABIERTA y pide el efectivo contado. Todavia no cierra nada.
+// Pide el efectivo contado de la caja ABIERTA. Todavia no cierra nada.
+// El CAJERO cierra a ciegas (recomendacion del profesor): no se le muestra el efectivo esperado,
+// ni los cobros, ni la diferencia, y esos datos ni siquiera viajan a su navegador. El
+// ADMINISTRADOR, si cierra su propia caja, si recibe el esperado y ve el aviso de cuadra,
+// faltante o sobrante en la confirmacion. El resultado de cada cajero lo ve en Cortes de caja.
 exports.previa = async (req, res) => {
   const sesionId = await sesionAbierta(db, req.user.id)
   if (!sesionId) return res.redirect('/caja?error=sinCaja')
 
-  const datos = await armarCorte(sesionId)
-  res.render('corte', {
-    modo: 'previa',
-    ...datos,
-    mensajeOk: '',
+  const [[sesion]] = await db.query('SELECT opened_at FROM cash_sessions WHERE id = ?', [sesionId])
+
+  let esperado = null // null = a ciegas
+  if (req.user.role === 'administrador') {
+    const datos = await armarCorte(sesionId)
+    esperado = datos.caja.esperadoCentavos
+  }
+
+  res.render('corte-cierre', {
+    abierta: formatoFecha.format(sesion.opened_at),
+    esperado,
     mensajeError: MENSAJES_ERROR[req.query.error] || ''
   })
 }
@@ -159,54 +171,59 @@ exports.cerrar = async (req, res) => {
 }
 
 
-// ===================== DETALLE DE UN CORTE (HU-17, y despues HU-18) =====================
+// ===================== DETALLE DE UN CORTE (HU-18) =====================
 
 // GET /cortes/:id
-// Solo lectura. Lo puede ver el cajero DUEÑO de la caja y cualquier administrador.
-// Cualquier otro recibe "no encontrado", como si el corte no existiera.
+// Solo lectura y SOLO para el administrador (la ruta ya lo exige con soloAdmin). El cajero no ve
+// su corte: ni el esperado, ni la diferencia.
 exports.detalle = async (req, res) => {
   const datos = await armarCorte(Number(req.params.id))
-  const esDuenio = datos && datos.corte.userId === req.user.id
-  if (!datos || (!esDuenio && req.user.role !== 'administrador')) {
+  if (!datos) {
     return res.status(404).render('error', {
       titulo: 'Corte no encontrado',
-      mensaje: 'Ese corte no existe o no tienes permiso para verlo.'
+      mensaje: 'Ese corte no existe.'
     })
   }
 
-  // Si la caja sigue abierta, el dueño ve la pantalla para hacer el corte
-  if (!datos.corte.cerrada && esDuenio) return res.redirect('/corte')
-
   res.render('corte', {
-    modo: 'detalle',
     ...datos,
-    mensajeOk: MENSAJES_OK[req.query.ok] || '',
+    mensajeOk: '',
     mensajeError: ''
   })
 }
 
 
-// ===================== ADMINISTRADOR: CONSULTAR CORTES  =====================
+// ===================== ADMINISTRADOR: CONSULTAR CORTES (HU-18) =====================
 
 // GET /cortes?cajero=&desde=&hasta=
 // Lista los cortes de TODOS los cajeros (los mas recientes primero, maximo 100). Los filtros
 // son opcionales y viajan en la URL (GET), asi el administrador puede guardar o compartir la busqueda.
-// Cada fila lleva a /cortes/:id, el mismo detalle de solo lectura que ve el cajero.
+// Cada fila lleva a /cortes/:id, el detalle de solo lectura del corte.
 exports.listar = async (req, res) => {
   const q = req.query
+  const hoy = hoyMexico()
   const cajeroId = Number.isInteger(Number(q.cajero)) && Number(q.cajero) > 0 ? Number(q.cajero) : null
-  let desde = leerFecha(q.desde) // null = vacia, false = no valida, o 'AAAA-MM-DD'
-  let hasta = leerFecha(q.hasta)
 
+  // Al entrar (sin elegir nada) se muestran los cortes de HOY
+  const periodo = PERIODOS.includes(q.periodo) ? q.periodo : 'hoy'
+  let desde = null
+  let hasta = null
   let mensajeError = ''
-  if (desde === false || hasta === false) {
-    mensajeError = 'Alguna de las fechas no es válida, se ignoraron las fechas.'
-    desde = null
-    hasta = null
-  } else if (desde && hasta && desde > hasta) {
-    mensajeError = 'La fecha "desde" es posterior a la fecha "hasta".'
-    desde = null
-    hasta = null
+
+  if (periodo === 'especifico') {
+    desde = leerFecha(q.desde) // null = vacia, false = no valida, o 'AAAA-MM-DD'
+    hasta = leerFecha(q.hasta)
+    if (desde === false || hasta === false) {
+      mensajeError = 'Alguna de las fechas no es válida, se ignoraron las fechas.'
+      desde = null
+      hasta = null
+    } else if (desde && hasta && desde > hasta) {
+      mensajeError = 'La fecha "desde" es posterior a la fecha "hasta".'
+      desde = null
+      hasta = null
+    }
+  } else {
+    ;({ desde, hasta } = rangoPeriodo(periodo, hoy))
   }
 
   const filas = await listarCortes(db, { cajeroId, desde, hasta })
@@ -242,7 +259,8 @@ exports.listar = async (req, res) => {
   res.render('cortes', {
     cortes,
     cajeros,
-    filtros: { cajero: cajeroId, desde: desde || '', hasta: hasta || '' },
+    filtros: { cajero: cajeroId, periodo, desde: desde || '', hasta: hasta || '' },
+    textoPeriodo: textoPeriodo(desde, hasta),
     resumen: {
       total: cortes.length,
       abiertas: cortes.filter((c) => c.estado === 'abierta').length,

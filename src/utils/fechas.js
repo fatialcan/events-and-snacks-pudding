@@ -46,4 +46,46 @@ function estadoVigencia(desde, hasta, hoy) {
   return 'vigente'
 }
 
-module.exports = { hoyMexico, leerFecha, etiquetaFecha, estadoVigencia }
+// Suma (o resta) dias a una fecha AAAA-MM-DD. Se hace en UTC para que el horario del servidor
+// no mueva el dia.
+function sumarDias(texto, dias) {
+  const [anio, mes, dia] = texto.split('-').map(Number)
+  return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10)
+}
+
+// Dia de la semana de una fecha AAAA-MM-DD: 0 = lunes ... 6 = domingo
+function diaSemanaLunes(texto) {
+  const [anio, mes, dia] = texto.split('-').map(Number)
+  return (new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay() + 6) % 7
+}
+
+// Periodos que ofrecen las pantallas con filtro por fecha (Cortes de caja y Entradas y salidas)
+const PERIODOS = ['hoy', 'ayer', 'semana_pasada', 'especifico']
+
+// Convierte el periodo elegido en un rango { desde, hasta } (AAAA-MM-DD).
+//   hoy, ayer      -> un solo dia
+//   semana_pasada  -> de lunes a domingo de la semana anterior
+//   especifico     -> null (las fechas las captura la persona)
+function rangoPeriodo(periodo, hoy) {
+  if (periodo === 'hoy') return { desde: hoy, hasta: hoy }
+  if (periodo === 'ayer') return { desde: sumarDias(hoy, -1), hasta: sumarDias(hoy, -1) }
+  if (periodo === 'semana_pasada') {
+    const lunesEstaSemana = sumarDias(hoy, -diaSemanaLunes(hoy))
+    return { desde: sumarDias(lunesEstaSemana, -7), hasta: sumarDias(lunesEstaSemana, -1) }
+  }
+  return null
+}
+
+// Texto que explica que lapso se esta viendo: "19 nov 2026", "Del 9 nov 2026 al 15 nov 2026"...
+function textoPeriodo(desde, hasta) {
+  if (desde && hasta && desde === hasta) return etiquetaFecha(desde, true)
+  if (desde && hasta) return 'Del ' + etiquetaFecha(desde, true) + ' al ' + etiquetaFecha(hasta, true)
+  if (desde) return 'Desde el ' + etiquetaFecha(desde, true)
+  if (hasta) return 'Hasta el ' + etiquetaFecha(hasta, true)
+  return 'Todas las fechas'
+}
+
+module.exports = {
+  hoyMexico, leerFecha, etiquetaFecha, estadoVigencia,
+  sumarDias, PERIODOS, rangoPeriodo, textoPeriodo
+}

@@ -1,0 +1,58 @@
+<%# Corte del dia A CIEGAS (HU-17): el cajero cuenta su efectivo y cierra la caja.
+    No se le muestra el efectivo esperado, los cobros ni la diferencia: eso lo ve solo el
+    administrador en Cortes de caja. El controlador (corteController.previa) manda: abierta y
+    mensajeError. %>
+<%- include('partials/head', { titulo: 'Corte del día' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Corte del día' }) %>
+
+<div class="card shadow-sm p-4 mx-auto contenedor-sm">
+  <div class="text-center mb-3">
+    <i class="bi bi-receipt display-4"></i>
+    <h4 class="mt-2 mb-1">Hacer corte del día</h4>
+    <div class="text-muted small"><i class="bi bi-clock"></i> Caja abierta desde <%= abierta %></div>
+  </div>
+
+  <p class="text-muted small">Cuenta el efectivo que hay en tu cajón y captúralo. Al cerrar la caja, el administrador revisa el resultado.</p>
+
+  <form method="POST" action="/corte" id="form-corte" novalidate>
+    <label for="contado" class="form-label">Efectivo contado en el cajón</label>
+    <div class="input-group mb-3">
+      <span class="input-group-text">$</span>
+      <input type="number" class="form-control" id="contado" name="contado" min="0" step="0.01" required>
+    </div>
+    <button type="submit" class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Hacer corte y cerrar caja</button>
+  </form>
+  <a href="/caja" class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-arrow-left"></i> Volver a Mi caja</a>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', location.pathname)
+
+  // Antes de cerrar: revisa el monto y pide confirmacion (cerrar la caja no se puede deshacer).
+  // No hay comparacion contra lo esperado: el cajero no la ve. El servidor guarda el contado.
+  const form = document.getElementById('form-corte')
+  const entrada = document.getElementById('contado')
+  const pesos = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault()
+    const texto = entrada.value.trim()
+    if (texto === '' || !(Number(texto) >= 0)) {
+      return Swal.fire({ icon: 'info', title: 'Captura el efectivo contado', text: 'Si no hay efectivo, escribe 0.' })
+    }
+    const r = await Swal.fire({
+      icon: 'question', title: '¿Cerrar la caja?',
+      html: 'Contaste <strong>' + pesos(Number(texto)) + '</strong>.<br>' +
+            'Después del corte tendrás que abrir una caja nueva para cobrar.',
+      showCancelButton: true, confirmButtonText: 'Sí, hacer corte', cancelButtonText: 'Volver'
+    })
+    // form.submit() NO vuelve a disparar este evento, asi que no hay ciclo
+    if (r.isConfirmed) form.submit()
+  })
+</script>
+</body>
+</html>

@@ -11,7 +11,11 @@ const ofertasController = require('../controllers/ofertasController')
 const cajaController = require('../controllers/cajaController')
 const corteController = require('../controllers/corteController')
 const { subirFoto } = require('../middlewares/uploadPlatillo')
+const brincolinesController = require('../controllers/brincolinesController')
+const rentaBrincolinesController = require('../controllers/rentaBrincolinesController')
 const { requireRole, requireArea } = require('../middlewares/authorization')
+const { subirFoto: subirFotoBrincolin } = require('../middlewares/uploadBrincolin')
+const movimientosController = require('../controllers/movimientosController')
 
 const { isAuthenticated } = authController
 
@@ -47,6 +51,15 @@ router.post('/menu/editar/:id', soloAdmin, menuController.actualizar)
 router.post('/menu/:id/desactivar', soloAdmin, menuController.desactivar)
 router.post('/menu/:id/activar', soloAdmin, menuController.activar)
 
+// Brincolines: solo administrador
+router.get('/brincolines', soloAdmin, brincolinesController.listar)
+router.get('/brincolines/agregar', soloAdmin, brincolinesController.mostrarAgregar)
+router.post('/brincolines/agregar', soloAdmin, subirFotoBrincolin, brincolinesController.agregar)
+router.get('/brincolines/editar/:id', soloAdmin, brincolinesController.mostrarEditar)
+router.post('/brincolines/editar/:id', soloAdmin, subirFotoBrincolin, brincolinesController.actualizar)
+router.post('/brincolines/:id/desactivar', soloAdmin, brincolinesController.desactivar)
+router.post('/brincolines/:id/activar', soloAdmin, brincolinesController.activar)
+
 // Ofertas y platillos de temporada: solo administrador
 router.get('/ofertas', soloAdmin, ofertasController.listar)
 router.post('/ofertas/agregar', soloAdmin, ofertasController.agregar)
@@ -73,11 +86,14 @@ function modulo(titulo, icono, sprint) {
 const miCaja = [isAuthenticated, requireRole('cajero', 'administrador')]
 router.get('/caja', miCaja, cajaController.mostrar)
 router.post('/caja/abrir', miCaja, cajaController.abrir)
-router.post('/caja/movimientos', miCaja, cajaController.registrarMovimiento)
 router.get('/corte', miCaja, corteController.previa)
 router.post('/corte', miCaja, corteController.cerrar)
-router.get('/cortes/:id', miCaja, corteController.detalle)
+router.get('/cortes/:id', soloAdmin, corteController.detalle)
 router.get('/cortes', soloAdmin, corteController.listar)
+
+// Movimientos de dinero: solo administrador
+router.get('/movimientos', soloAdmin, movimientosController.mostrar)
+router.post('/movimientos', soloAdmin, movimientosController.registrar)
 
 const cajaComida = [isAuthenticated, requireArea('comida_rapida')]
 router.get('/caja/comida-rapida', cajaComida, comandasController.mostrar)
@@ -101,8 +117,14 @@ const mesero = [isAuthenticated, requireRole('administrador', 'mesero')]
 router.get('/entregas', mesero, entregasController.mostrar)
 router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
 
-router.get('/caja/brincolines', isAuthenticated, requireArea('brincolines'),
-  modulo('Renta de brincolines', 'bi-balloon-fill', 4))
+// Renta de un brincolin (HU-21) y contrato en PDF (HU-22)
+const cajaBrincolines = [isAuthenticated, requireArea('brincolines')]
+router.get('/caja/brincolines', cajaBrincolines, rentaBrincolinesController.agenda)
+router.get('/caja/brincolines/rentas/:id', cajaBrincolines, rentaBrincolinesController.verRenta)
+router.get('/caja/brincolines/rentas/:id/contrato.pdf', cajaBrincolines, rentaBrincolinesController.contrato)
+router.get('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesController.mostrarRentar)
+router.post('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesController.rentar)
+
 router.get('/caja/espacios', isAuthenticated, requireArea('espacios'),
   modulo('Renta de espacios', 'bi-house-heart-fill', 5))
 

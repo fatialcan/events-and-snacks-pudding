@@ -1,0 +1,199 @@
+<%# Entradas y salidas de dinero (HU-07): las registra el ADMINISTRADOR sobre la caja abierta de un
+    cajero. El controlador (movimientosController.mostrar) manda: cajasAbiertas (id, cajero, abierta,
+    efectivo), cajeros y filtros (para el historial), textoPeriodo, movimientos (historial del
+    periodo elegido, de cajas abiertas y cerradas) y los mensajes. %>
+<%- include('partials/head', { titulo: 'Entradas y salidas' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Entradas y salidas' }) %>
+
+<% if (cajasAbiertas.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted">
+    <i class="bi bi-cash-stack display-6"></i>
+    <p class="mt-2 mb-0">No hay cajas abiertas. Las entradas y salidas se registran sobre la caja abierta de un cajero.</p>
+  </div>
+<% } else { %>
+
+  <div class="row g-3 mb-4">
+
+    <%# ---------- CAJAS ABIERTAS (con su efectivo, que el cajero no ve) ---------- %>
+    <div class="col-lg-5">
+      <div class="card shadow-sm p-4 h-100">
+        <h6 class="mb-3"><i class="bi bi-cash-stack"></i> Cajas abiertas</h6>
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Cajero</th><th>Abierta</th><th class="text-end">Efectivo</th></tr></thead>
+          <tbody>
+            <% cajasAbiertas.forEach(c => { %>
+              <tr><td><%= c.cajero %></td><td><%= c.abierta %></td><td class="text-end fw-semibold"><%= c.efectivo %></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%# ---------- FORMULARIO ---------- %>
+    <div class="col-lg-7">
+      <div class="card shadow-sm p-4 h-100">
+        <h5 class="mb-3"><i class="bi bi-arrow-left-right"></i> Registrar entrada o salida</h5>
+
+        <form method="POST" action="/movimientos" id="form-movimiento" novalidate>
+          <label for="caja" class="form-label">Caja del cajero</label>
+          <select class="form-select mb-3" id="caja" name="caja" required>
+            <% cajasAbiertas.forEach(c => { %>
+              <option value="<%= c.id %>"><%= c.cajero %> · efectivo <%= c.efectivo %></option>
+            <% }) %>
+          </select>
+
+          <div class="btn-group w-100 mb-3" role="group" aria-label="Tipo de movimiento">
+            <input type="radio" class="btn-check" name="tipo" id="tipo-entrada" value="entrada" checked>
+            <label class="btn btn-outline-success" for="tipo-entrada"><i class="bi bi-box-arrow-in-down"></i> Entrada</label>
+            <input type="radio" class="btn-check" name="tipo" id="tipo-salida" value="salida">
+            <label class="btn btn-outline-danger" for="tipo-salida"><i class="bi bi-box-arrow-up"></i> Salida</label>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-sm-4">
+              <label for="monto" class="form-label">Monto</label>
+              <div class="input-group">
+                <span class="input-group-text">$</span>
+                <input type="number" class="form-control" id="monto" name="monto" min="0.01" step="0.01" required>
+              </div>
+            </div>
+            <div class="col-sm-8">
+              <label for="motivo" class="form-label">Motivo</label>
+              <input type="text" class="form-control" id="motivo" name="motivo" maxlength="255"
+                     placeholder="Ej. compra de hielo, cobro por daño de brincolín" required>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Registrar movimiento</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+<% } %>
+
+<h6 class="text-muted"><i class="bi bi-clock-history"></i> Historial de entradas y salidas</h6>
+
+<%# ---------- FILTROS DEL HISTORIAL (GET: se envia solo al cambiar cualquier campo) ---------- %>
+<div class="card shadow-sm p-3 mb-3">
+  <form method="GET" action="/movimientos" id="form-historial" class="row g-2 align-items-end">
+    <div class="col-sm-6 col-lg-4">
+      <label for="f-cajero" class="form-label mb-1">Cajero</label>
+      <select class="form-select" id="f-cajero" name="cajero">
+        <option value="">Todos</option>
+        <% cajeros.forEach(c => { %>
+          <option value="<%= c.id %>" <%= filtros.cajero === c.id ? 'selected' : '' %>><%= c.name %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <label for="periodo" class="form-label mb-1">Periodo</label>
+      <select class="form-select" id="periodo" name="periodo">
+        <option value="hoy" <%= filtros.periodo === 'hoy' ? 'selected' : '' %>>Hoy</option>
+        <option value="ayer" <%= filtros.periodo === 'ayer' ? 'selected' : '' %>>Ayer</option>
+        <option value="semana_pasada" <%= filtros.periodo === 'semana_pasada' ? 'selected' : '' %>>Semana pasada</option>
+        <option value="especifico" <%= filtros.periodo === 'especifico' ? 'selected' : '' %>>Un periodo específico</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-2 grupo-fechas" <%= filtros.periodo === 'especifico' ? '' : 'hidden' %>>
+      <label for="desde" class="form-label mb-1">Desde</label>
+      <input type="date" class="form-control" id="desde" name="desde" value="<%= filtros.desde %>">
+    </div>
+    <div class="col-sm-6 col-lg-2 grupo-fechas" <%= filtros.periodo === 'especifico' ? '' : 'hidden' %>>
+      <label for="hasta" class="form-label mb-1">Hasta</label>
+      <input type="date" class="form-control" id="hasta" name="hasta" value="<%= filtros.hasta %>">
+    </div>
+    <div class="col-auto">
+      <a href="/movimientos" class="btn btn-outline-secondary">Limpiar</a>
+    </div>
+  </form>
+  <small class="text-muted mt-2">Viendo: <strong><%= textoPeriodo %></strong>. Incluye cajas abiertas y ya cerradas.</small>
+</div>
+
+<div class="card shadow-sm p-3">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Hora</th><th>Cajero</th><th>Tipo</th><th>Motivo</th><th>Registró</th><th class="text-end">Monto</th></tr></thead>
+      <tbody>
+        <% if (movimientos.length === 0) { %>
+          <tr><td colspan="6" class="text-center text-muted py-3">No hay entradas ni salidas en este periodo</td></tr>
+        <% } %>
+        <% movimientos.forEach(m => { %>
+          <tr>
+            <td><%= m.hora %></td>
+            <td><%= m.cajero %></td>
+            <td>
+              <% if (m.tipo === 'entrada') { %><span class="badge text-bg-success">Entrada</span>
+              <% } else { %><span class="badge text-bg-danger">Salida</span><% } %>
+            </td>
+            <td><%= m.motivo %></td>
+            <td><%= m.registro %></td>
+            <td class="text-end"><%= m.tipo === 'entrada' ? '+' : '−' %> <%= m.monto %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  // Quita ?ok=... / ?error=... de la URL: si recarga la pagina no se repite el aviso
+  <% if (mensajeOk || mensajeError) { %>history.replaceState(null, '', '/movimientos')<% } %>
+
+  // Los filtros del historial se aplican solos, sin boton "Filtrar"
+  const formHistorial = document.getElementById('form-historial')
+  const grupoFechas = document.querySelectorAll('.grupo-fechas')
+  document.getElementById('f-cajero').addEventListener('change', () => formHistorial.submit())
+  document.getElementById('periodo').addEventListener('change', (e) => {
+    const especifico = e.target.value === 'especifico'
+    grupoFechas.forEach(g => { g.hidden = !especifico })
+    // Hoy, ayer y semana pasada cargan al instante; "especifico" espera a que elija las fechas
+    if (!especifico) formHistorial.submit()
+  })
+  ;['desde', 'hasta'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      const { desde, hasta } = formHistorial
+      if (!desde.value && !hasta.value) return
+      if (desde.value && hasta.value && desde.value > hasta.value) {
+        Swal.fire({ icon: 'warning', title: 'Revisa las fechas', text: 'La fecha "desde" no puede ser posterior a la fecha "hasta".' })
+        return
+      }
+      formHistorial.submit()
+    })
+  })
+
+  // Revisa el formulario ANTES de enviarlo. Si es una SALIDA, ademas pide confirmacion
+  // (saca dinero de la caja). El servidor vuelve a validar todo: esto solo evita viajes inutiles.
+  const form = document.getElementById('form-movimiento')
+  if (form) {
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      const tipo = form.querySelector('[name=tipo]:checked').value
+      const monto = Number(form.querySelector('[name=monto]').value)
+      const motivo = form.querySelector('[name=motivo]').value.trim()
+      const cajero = form.caja.options[form.caja.selectedIndex].text.split(' · ')[0]
+
+      if (!(monto > 0)) return Swal.fire({ icon: 'info', title: 'El monto debe ser mayor a $0' })
+      if (!motivo) return Swal.fire({ icon: 'info', title: 'Escribe el motivo del movimiento' })
+
+      if (tipo === 'salida') {
+        const r = await Swal.fire({
+          icon: 'question', title: '¿Registrar la salida?',
+          text: 'Saldrán $' + monto.toFixed(2) + ' de la caja de ' + cajero + '.',
+          showCancelButton: true, confirmButtonText: 'Sí, registrar', cancelButtonText: 'Volver'
+        })
+        if (!r.isConfirmed) return
+      }
+      // form.submit() NO vuelve a disparar este evento, asi que no hay ciclo
+      form.submit()
+    })
+  }
+</script>
+</body>
+</html>

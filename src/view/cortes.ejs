@@ -1,4 +1,4 @@
-<%# Cortes de caja: el administrador consulta los cortes de TODOS los cajeros.
+<%# Cortes de caja (HU-18): el administrador consulta los cortes de TODOS los cajeros.
     El controlador (corteController.listar) manda:
       cortes   -> una fila por caja (abierta o cerrada), con el dinero ya formateado
       cajeros  -> para el filtro
@@ -7,9 +7,9 @@
 <%- include('partials/head', { titulo: 'Cortes de caja' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Cortes de caja' }) %>
 
-<%# ---------- FILTROS (formulario GET: los filtros viajan en la URL) ---------- %>
+<%# ---------- FILTROS (formulario GET: se envia solo al cambiar cualquier campo) ---------- %>
 <div class="card shadow-sm p-3 mb-3">
-  <form method="GET" action="/cortes" class="row g-2 align-items-end">
+  <form method="GET" action="/cortes" id="form-cortes" class="row g-2 align-items-end">
     <div class="col-sm-6 col-lg-4">
       <label for="cajero" class="form-label mb-1">Cajero</label>
       <select class="form-select" id="cajero" name="cajero">
@@ -19,20 +19,29 @@
         <% }) %>
       </select>
     </div>
-    <div class="col-sm-3 col-lg-2">
+    <div class="col-sm-6 col-lg-3">
+      <label for="periodo" class="form-label mb-1">Periodo</label>
+      <select class="form-select" id="periodo" name="periodo">
+        <option value="hoy" <%= filtros.periodo === 'hoy' ? 'selected' : '' %>>Hoy</option>
+        <option value="ayer" <%= filtros.periodo === 'ayer' ? 'selected' : '' %>>Ayer</option>
+        <option value="semana_pasada" <%= filtros.periodo === 'semana_pasada' ? 'selected' : '' %>>Semana pasada</option>
+        <option value="especifico" <%= filtros.periodo === 'especifico' ? 'selected' : '' %>>Un periodo específico</option>
+      </select>
+    </div>
+    <%# Las fechas solo aparecen con "Un periodo especifico" %>
+    <div class="col-sm-6 col-lg-2 grupo-fechas" <%= filtros.periodo === 'especifico' ? '' : 'hidden' %>>
       <label for="desde" class="form-label mb-1">Desde</label>
       <input type="date" class="form-control" id="desde" name="desde" value="<%= filtros.desde %>">
     </div>
-    <div class="col-sm-3 col-lg-2">
+    <div class="col-sm-6 col-lg-2 grupo-fechas" <%= filtros.periodo === 'especifico' ? '' : 'hidden' %>>
       <label for="hasta" class="form-label mb-1">Hasta</label>
       <input type="date" class="form-control" id="hasta" name="hasta" value="<%= filtros.hasta %>">
     </div>
-    <div class="col-auto d-flex gap-2">
-      <button type="submit" class="btn btn-primary"><i class="bi bi-funnel-fill"></i> Filtrar</button>
+    <div class="col-auto">
       <a href="/cortes" class="btn btn-outline-secondary">Limpiar</a>
     </div>
   </form>
-  <small class="text-muted mt-2">Las fechas filtran por el día en que se abrió la caja.</small>
+  <small class="text-muted mt-2">Viendo: <strong><%= textoPeriodo %></strong>. Se filtra por el día en que se abrió la caja.</small>
 </div>
 
 <div class="d-flex flex-wrap gap-2 mb-3">
@@ -54,7 +63,7 @@
       </thead>
       <tbody>
         <% if (cortes.length === 0) { %>
-          <tr><td colspan="9" class="text-center text-muted py-4">No hay cortes con esos filtros</td></tr>
+          <tr><td colspan="9" class="text-center text-muted py-4">No hay cortes en este periodo</td></tr>
         <% } %>
         <% cortes.forEach(c => { %>
           <tr>
@@ -67,6 +76,7 @@
             <td class="text-end"><%= c.contado || '—' %></td>
             <td>
               <% if (c.estado === 'abierta') { %><span class="badge text-bg-secondary">Caja abierta</span>
+              <% } else if (c.estado === 'sin_conteo') { %><span class="badge text-bg-light border text-muted">Cerrada sin conteo</span>
               <% } else if (c.estado === 'cuadra') { %><span class="badge text-bg-success">Cuadra</span>
               <% } else if (c.estado === 'sobrante') { %><span class="badge text-bg-warning">Sobrante · <%= c.diferencia %></span>
               <% } else { %><span class="badge text-bg-danger">Faltante · <%= c.diferencia %></span><% } %>
@@ -84,6 +94,32 @@
 
 <%- include('partials/layout-fin') %>
 <script>
+  // Los filtros se aplican solos, sin boton "Filtrar"
+  const formCortes = document.getElementById('form-cortes')
+  const grupoFechas = document.querySelectorAll('.grupo-fechas')
+
+  document.getElementById('cajero').addEventListener('change', () => formCortes.submit())
+
+  document.getElementById('periodo').addEventListener('change', (e) => {
+    const especifico = e.target.value === 'especifico'
+    grupoFechas.forEach(g => { g.hidden = !especifico })
+    // Hoy, ayer y semana pasada se cargan al instante; "especifico" espera a que elija las fechas
+    if (!especifico) formCortes.submit()
+  })
+
+  // Con un periodo especifico, se carga en cuanto hay al menos una fecha y no se contradicen
+  ;['desde', 'hasta'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      const { desde, hasta } = formCortes
+      if (!desde.value && !hasta.value) return
+      if (desde.value && hasta.value && desde.value > hasta.value) {
+        Swal.fire({ icon: 'warning', title: 'Revisa las fechas', text: 'La fecha "desde" no puede ser posterior a la fecha "hasta".' })
+        return
+      }
+      formCortes.submit()
+    })
+  })
+
   <% if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>

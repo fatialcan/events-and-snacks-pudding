@@ -1,8 +1,7 @@
-<%# Mi caja (HU-07): abrir caja con fondo inicial y registrar entradas y salidas de efectivo.
-    El controlador (cajaController.mostrar) manda:
-      sesion      -> null si NO hay caja abierta; { abierta } si la hay
-      resumen     -> saldo y desglose (ya formateados como dinero)
-      movimientos -> entradas y salidas de la sesion actual %>
+<%# Mi caja: abrir caja con fondo inicial y, ya abierta, ir al corte.
+    El cajero NO ve efectivo acumulado ni movimientos (recomendacion del profesor).
+    El controlador (cajaController.mostrar) manda: sesion (null si NO hay caja abierta; si la hay
+    { abierta, fondo }) y los mensajes. %>
 <%- include('partials/head', { titulo: 'Mi caja' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Mi caja' }) %>
 
@@ -28,90 +27,23 @@
 
 <% } else { %>
 
-  <%# ---------- CAJA ABIERTA ---------- %>
-  <div class="row g-3 mb-4">
-
-    <div class="col-lg-5">
-      <div class="card shadow-sm p-4 h-100 d-flex flex-column">
-        <div class="text-muted small"><i class="bi bi-clock"></i> Caja abierta desde <%= sesion.abierta %></div>
-        <div class="mi-caja__saldo-rotulo mt-2">Efectivo en caja</div>
-        <div class="mi-caja__saldo"><%= resumen.saldo %></div>
-
-        <table class="table table-sm mb-2 mi-caja__desglose">
-          <tbody>
-            <tr><td>Fondo inicial</td><td class="text-end"><%= resumen.fondo %></td></tr>
-            <tr><td>+ Cobros en efectivo</td><td class="text-end"><%= resumen.cobros %></td></tr>
-            <tr><td>+ Entradas</td><td class="text-end"><%= resumen.entradas %></td></tr>
-            <tr><td>− Salidas</td><td class="text-end"><%= resumen.salidas %></td></tr>
-            <tr><td>− Devoluciones en efectivo</td><td class="text-end"><%= resumen.devoluciones %></td></tr>
-          </tbody>
-        </table>
-        <div class="mi-caja__otros">
-          <div class="d-flex justify-content-between"><span>Ventas con tarjeta</span><span><%= resumen.tarjeta %></span></div>
-          <div class="d-flex justify-content-between"><span>Ventas con transferencia</span><span><%= resumen.transferencia %></span></div>
-        </div>
-        <small class="text-muted d-block mb-3">Tarjeta y transferencia no suman al efectivo: ese dinero no está en la caja, pero sí aparece en el corte.</small>
-
-        <a href="/corte" class="btn btn-success w-100 mt-auto"><i class="bi bi-receipt"></i> Hacer corte del día</a>
-      </div>
+  <%# ---------- CAJA ABIERTA: sin montos acumulados (el cajero cuenta a ciegas) ---------- %>
+  <div class="card shadow-sm p-4 mx-auto contenedor-sm">
+    <div class="text-center mb-3">
+      <i class="bi bi-unlock-fill display-4 text-success"></i>
+      <h4 class="mt-2 mb-1">Caja abierta</h4>
+      <div class="text-muted small"><i class="bi bi-clock"></i> Desde <%= sesion.abierta %></div>
     </div>
 
-    <div class="col-lg-7">
-      <div class="card shadow-sm p-4 h-100">
-        <h5 class="mb-3"><i class="bi bi-arrow-left-right"></i> Registrar entrada o salida</h5>
+    <table class="table table-sm mb-3 mi-caja__desglose">
+      <tbody>
+        <tr><td>Fondo inicial</td><td class="text-end"><%= sesion.fondo %></td></tr>
+      </tbody>
+    </table>
 
-        <form method="POST" action="/caja/movimientos" id="form-movimiento" novalidate>
-          <div class="btn-group w-100 mb-3" role="group" aria-label="Tipo de movimiento">
-            <input type="radio" class="btn-check" name="tipo" id="tipo-entrada" value="entrada" checked>
-            <label class="btn btn-outline-success" for="tipo-entrada"><i class="bi bi-box-arrow-in-down"></i> Entrada</label>
-            <input type="radio" class="btn-check" name="tipo" id="tipo-salida" value="salida">
-            <label class="btn btn-outline-danger" for="tipo-salida"><i class="bi bi-box-arrow-up"></i> Salida</label>
-          </div>
+    <p class="text-muted small">Al terminar tu turno, cuenta el efectivo de tu cajón y haz el corte. El administrador revisa el resultado.</p>
 
-          <div class="row g-3">
-            <div class="col-sm-4">
-              <label for="monto" class="form-label">Monto</label>
-              <div class="input-group">
-                <span class="input-group-text">$</span>
-                <input type="number" class="form-control" id="monto" name="monto" min="0.01" step="0.01" required>
-              </div>
-            </div>
-            <div class="col-sm-8">
-              <label for="motivo" class="form-label">Motivo</label>
-              <input type="text" class="form-control" id="motivo" name="motivo" maxlength="255"
-                     placeholder="Ej. compra de hielo, cobro por daño de brincolín" required>
-            </div>
-          </div>
-
-          <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Registrar movimiento</button>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <h6 class="text-muted"><i class="bi bi-list-ul"></i> Movimientos de esta caja</h6>
-  <div class="card shadow-sm p-3">
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th class="text-end">Monto</th></tr></thead>
-        <tbody>
-          <% if (movimientos.length === 0) { %>
-            <tr><td colspan="4" class="text-center text-muted py-3">Todavía no hay entradas ni salidas</td></tr>
-          <% } %>
-          <% movimientos.forEach(m => { %>
-            <tr>
-              <td><%= m.hora %></td>
-              <td>
-                <% if (m.tipo === 'entrada') { %><span class="badge text-bg-success">Entrada</span>
-                <% } else { %><span class="badge text-bg-danger">Salida</span><% } %>
-              </td>
-              <td><%= m.motivo %></td>
-              <td class="text-end"><%= m.tipo === 'entrada' ? '+' : '−' %> <%= m.monto %></td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
-    </div>
+    <a href="/corte" class="btn btn-success w-100"><i class="bi bi-receipt"></i> Hacer corte del día</a>
   </div>
 
 <% } %>
@@ -126,32 +58,6 @@
   <% } %>
   // Quita ?ok=... de la URL: si recarga la pagina no se repite el aviso
   history.replaceState(null, '', '/caja')
-
-  // Revisa el formulario ANTES de enviarlo. Si es una SALIDA, ademas pide confirmacion
-  // (saca dinero de la caja). El servidor vuelve a validar todo: esto solo evita viajes inutiles.
-  const form = document.getElementById('form-movimiento')
-  if (form) {
-    form.addEventListener('submit', async e => {
-      e.preventDefault()
-      const tipo = form.querySelector('[name=tipo]:checked').value
-      const monto = Number(form.querySelector('[name=monto]').value)
-      const motivo = form.querySelector('[name=motivo]').value.trim()
-
-      if (!(monto > 0)) return Swal.fire({ icon: 'info', title: 'El monto debe ser mayor a $0' })
-      if (!motivo) return Swal.fire({ icon: 'info', title: 'Escribe el motivo del movimiento' })
-
-      if (tipo === 'salida') {
-        const r = await Swal.fire({
-          icon: 'question', title: '¿Registrar la salida?',
-          text: 'Saldrán $' + monto.toFixed(2) + ' de la caja.',
-          showCancelButton: true, confirmButtonText: 'Sí, registrar', cancelButtonText: 'Volver'
-        })
-        if (!r.isConfirmed) return
-      }
-      // form.submit() NO vuelve a disparar este evento, asi que no hay ciclo
-      form.submit()
-    })
-  }
 </script>
 </body>
 </html>

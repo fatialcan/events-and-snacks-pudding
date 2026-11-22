@@ -1,0 +1,45 @@
+<%# Resumen de una renta de brincolin ya registrada (HU-21) con el boton del contrato (HU-22).
+    El controlador (rentaBrincolinesController.verRenta) manda: renta, fechaTexto, metodo, folio,
+    total, cambio y recienCreada. %>
+<%- include('partials/head', { titulo: 'Renta registrada' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Renta registrada' }) %>
+<% const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+   const metodos = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' } %>
+
+<div class="card shadow-sm p-4 mx-auto contenedor-md">
+  <% if (recienCreada) { %>
+    <div class="text-center mb-3">
+      <i class="bi bi-check-circle-fill text-success display-4"></i>
+      <h4 class="mt-2 mb-0">Renta registrada</h4>
+      <% if (metodo === 'efectivo' && cambio > 0) { %>
+        <p class="mb-0 mt-2">Entrega de cambio: <strong><%= dinero(cambio) %></strong></p>
+      <% } %>
+    </div>
+  <% } else { %>
+    <h4 class="mb-3">Renta #<%= String(renta.id).padStart(6, '0') %></h4>
+  <% } %>
+
+  <table class="table table-sm mb-3">
+    <tr><th class="w-50">Folio</th><td>#<%= String(renta.id).padStart(6, '0') %></td></tr>
+    <tr><th>Brincolín</th><td><%= renta.brincolin %></td></tr>
+    <tr><th>Fecha de la renta</th><td class="text-capitalize"><%= fechaTexto %></td></tr>
+    <tr><th>Cliente</th><td><%= renta.cliente %> · <%= renta.telefono %></td></tr>
+    <tr><th>Domicilio de entrega</th><td><%= renta.delivery_address %></td></tr>
+    <tr><th>Renta</th><td><%= dinero(Number(renta.price)) %></td></tr>
+    <tr><th>Garantía</th><td><%= dinero(Number(renta.deposit_amount)) %></td></tr>
+    <tr class="fw-bold"><th>Total cobrado</th><td><%= dinero(total) %></td></tr>
+    <tr><th>Forma de pago</th><td><%= metodos[metodo] || '' %><%= folio ? ' · folio ' + folio : '' %></td></tr>
+  </table>
+
+  <div class="d-grid gap-2">
+    <a href="/caja/brincolines/rentas/<%= renta.id %>/contrato.pdf" target="_blank" class="btn btn-primary">
+      <i class="bi bi-file-earmark-pdf"></i> Generar contrato (PDF)
+    </a>
+    <a href="/caja/brincolines?fecha=<%= renta.fecha %>" class="btn btn-outline-secondary">Volver a la agenda</a>
+  </div>
+  <p class="text-muted small text-center mt-3 mb-0">Imprime el contrato para que el cliente lo firme.</p>
+</div>
+
+<%- include('partials/layout-fin') %>
+</body>
+</html>

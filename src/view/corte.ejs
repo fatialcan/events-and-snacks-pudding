@@ -1,13 +1,11 @@
-<%# Corte del dia (HU-17). Una sola vista para dos casos:
-      modo 'previa'  -> la caja sigue abierta: resumen + formulario para capturar el efectivo contado
-      modo 'detalle' -> corte ya hecho: solo lectura (tambien lo usara el administrador en HU-18)
-    El controlador (corteController) manda: corte, caja, areas, totalesMetodo, devoluciones,
-    cancelaciones y movimientos, todo ya formateado como dinero. %>
+<%# Detalle de un corte (HU-18): solo lectura y solo para el administrador.
+    El cajero hace su corte "a ciegas" (corte-cierre.ejs) y no ve este resumen.
+    El controlador (corteController.detalle) manda: corte, caja, areas, totalesMetodo,
+    devoluciones, cancelaciones y movimientos, todo ya formateado como dinero. %>
 <%- include('partials/head', { titulo: 'Corte del día' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Corte del día' }) %>
 
 <%
-  const previa = modo === 'previa'
   const metodos = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia']]
 %>
 
@@ -20,32 +18,7 @@
       <% if (corte.cerrada) { %>Cerrada <%= corte.cerrada %><% } else { %><strong>Caja abierta</strong><% } %>
     </div>
   </div>
-  <% if (previa) { %>
-    <a href="/caja" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Volver a Mi caja</a>
-  <% } %>
 </div>
-
-<% if (previa) { %>
-  <%# ---------- CERRAR LA CAJA ---------- %>
-  <div class="card shadow-sm p-4 mb-3">
-    <h6 class="mb-3"><i class="bi bi-lock-fill"></i> Cerrar caja y hacer el corte</h6>
-    <form method="POST" action="/corte" id="form-corte" novalidate>
-      <div class="row g-3 align-items-end">
-        <div class="col-sm-6 col-md-4">
-          <label for="contado" class="form-label">Efectivo contado en el cajón</label>
-          <div class="input-group">
-            <span class="input-group-text">$</span>
-            <input type="number" class="form-control" id="contado" name="contado" min="0" step="0.01" required
-                   data-esperado="<%= caja.esperadoCentavos %>">
-          </div>
-        </div>
-        <div class="col-auto">
-          <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Hacer corte y cerrar caja</button>
-        </div>
-      </div>
-    </form>
-  </div>
-<% } %>
 
 <div class="row g-3 mb-3">
 
@@ -65,7 +38,7 @@
         </tbody>
       </table>
 
-      <% if (!previa && corte.contado !== null) { %>
+      <% if (corte.contado !== null) { %>
         <hr>
         <div class="d-flex justify-content-between"><span>Efectivo contado</span><strong><%= corte.contado %></strong></div>
         <div class="d-flex justify-content-between mt-1">
@@ -140,10 +113,10 @@
 <div class="card shadow-sm p-3 mb-3">
   <div class="table-responsive">
     <table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th class="text-end">Monto</th></tr></thead>
+      <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Registró</th><th class="text-end">Monto</th></tr></thead>
       <tbody>
         <% if (movimientos.length === 0) { %>
-          <tr><td colspan="4" class="text-center text-muted py-3">No hubo entradas ni salidas</td></tr>
+          <tr><td colspan="5" class="text-center text-muted py-3">No hubo entradas ni salidas</td></tr>
         <% } %>
         <% movimientos.forEach(m => { %>
           <tr>
@@ -153,6 +126,7 @@
               <% } else { %><span class="badge text-bg-danger">Salida</span><% } %>
             </td>
             <td><%= m.motivo %></td>
+            <td><%= m.registro %></td>
             <td class="text-end"><%= m.tipo === 'entrada' ? '+' : '−' %> <%= m.monto %></td>
           </tr>
         <% }) %>
@@ -161,15 +135,8 @@
   </div>
 </div>
 
-<% if (!previa) { %>
-  <%# El administrador regresa al listado de cortes; el cajero solo al inicio %>
-  <% if (user.role === 'administrador') { %>
-    <a href="/cortes" class="btn btn-primary"><i class="bi bi-arrow-left"></i> Volver a cortes</a>
-    <a href="/" class="btn btn-outline-secondary"><i class="bi bi-house-door-fill"></i> Ir al inicio</a>
-  <% } else { %>
-    <a href="/" class="btn btn-primary"><i class="bi bi-house-door-fill"></i> Ir al inicio</a>
-  <% } %>
-<% } %>
+<a href="/cortes" class="btn btn-primary"><i class="bi bi-arrow-left"></i> Volver a cortes</a>
+<a href="/" class="btn btn-outline-secondary"><i class="bi bi-house-door-fill"></i> Ir al inicio</a>
 
 <%- include('partials/layout-fin') %>
 <script>
@@ -180,48 +147,6 @@
   <% } %>
   // Quita ?ok=... / ?error=... de la URL para que al recargar no se repita el aviso
   history.replaceState(null, '', location.pathname)
-
-  // Antes de cerrar: revisa el monto y pide confirmacion (cerrar la caja no se puede deshacer).
-  // La confirmacion incluye el aviso de FALTANTE / SOBRANTE / CUADRA. Se compara en centavos
-  // (enteros) contra el efectivo esperado que calculo el servidor (data-esperado).
-  const form = document.getElementById('form-corte')
-  if (form) {
-    const entrada = document.getElementById('contado')
-    const esperado = Number(entrada.dataset.esperado)
-    const pesos = centavos => (centavos / 100).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
-
-    form.addEventListener('submit', async e => {
-      e.preventDefault()
-      const texto = entrada.value.trim()
-      if (texto === '' || !(Number(texto) >= 0)) {
-        return Swal.fire({ icon: 'info', title: 'Captura el efectivo contado', text: 'Si no hay efectivo, escribe 0.' })
-      }
-
-      const contado = Math.round(Number(texto) * 100)
-      const diferencia = contado - esperado
-      let estado, aviso
-      if (diferencia === 0) {
-        estado = 'cuadra'
-        aviso = 'Cuadra: el efectivo coincide con el del sistema'
-      } else if (diferencia > 0) {
-        estado = 'sobrante'
-        aviso = 'Sobrante: ' + pesos(diferencia)
-      } else {
-        estado = 'faltante'
-        aviso = 'Faltante: ' + pesos(-diferencia)
-      }
-
-      const r = await Swal.fire({
-        icon: 'question', title: '¿Cerrar la caja?',
-        html: '<p class="mb-3">Contaste <strong>' + pesos(contado) + '</strong>. ' +
-              'Después del corte tendrás que abrir una caja nueva para cobrar.</p>' +
-              '<div class="corte-aviso corte-aviso--' + estado + '">' + aviso + '</div>',
-        showCancelButton: true, confirmButtonText: 'Sí, hacer corte', cancelButtonText: 'Volver'
-      })
-      // form.submit() NO vuelve a disparar este evento, asi que no hay ciclo
-      if (r.isConfirmed) form.submit()
-    })
-  }
 </script>
 </body>
 </html>
