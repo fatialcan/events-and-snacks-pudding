@@ -1,0 +1,111 @@
+<%# Configuracion de salones (HU-25): el administrador consulta, agrega, edita y da de baja salones.
+    El controlador (espaciosController.listar) manda: salones y los mensajes. La foto es opcional:
+    sin foto se muestra un icono. Reutiliza las clases de las tarjetas de brincolines (foto cuadrada,
+    visor al tocarla) porque el diseño es el mismo. %>
+<%- include('partials/head', { titulo: 'Salones' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Salones' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+  <p class="text-muted mb-0">
+    Cada salón incluye su paquete. Si cambias el precio, los eventos ya apartados conservan el precio con el que se apartaron.
+  </p>
+  <a href="/espacios/agregar" class="btn btn-success">
+    <i class="bi bi-plus-circle-fill"></i> Agregar salón
+  </a>
+</div>
+
+<% if (salones.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted">
+    <i class="bi bi-house-heart display-6"></i>
+    <p class="mt-2 mb-0">Todavía no hay salones registrados.</p>
+  </div>
+<% } %>
+
+<div class="brincolin-grid">
+  <% salones.forEach(s => { %>
+    <div>
+      <div class="card brincolin-card h-100 <%= s.active ? '' : 'brincolin-card--baja' %>">
+
+        <%# Foto (o icono si no tiene). Las fotos se sirven desde /uploads/salones/ %>
+        <div class="brincolin-card__foto">
+          <% if (s.image) { %>
+            <img src="/uploads/salones/<%= s.image %>" alt="Foto de <%= s.name %>" loading="lazy">
+          <% } else { %>
+            <i class="bi bi-house-heart-fill"></i>
+          <% } %>
+        </div>
+
+        <div class="p-3 d-flex flex-column flex-grow-1">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h6 class="mb-1"><%= s.name %></h6>
+            <% if (s.active) { %>
+              <span class="badge text-bg-success">Activo</span>
+            <% } else { %>
+              <span class="badge text-bg-secondary">Baja</span>
+            <% } %>
+          </div>
+
+          <div class="brincolin-card__datos">
+            <div><i class="bi bi-people-fill"></i> <%= s.capacity %> personas</div>
+            <div><i class="bi bi-balloon-fill"></i>
+              <%= s.included_bouncers %> <%= s.included_bouncers === 1 ? 'brincolín' : 'brincolines' %> incluido<%= s.included_bouncers === 1 ? '' : 's' %>
+            </div>
+            <div><i class="bi bi-tablet-landscape"></i> <%= s.furniture %></div>
+          </div>
+
+          <div class="mt-2">
+            <span class="brincolin-card__precio">
+              $<%= Number(s.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> <small>/ evento</small>
+            </span>
+          </div>
+
+          <div class="d-flex gap-2 mt-3 pt-3 border-top mt-auto">
+            <a href="/espacios/editar/<%= s.id %>" class="btn btn-sm btn-outline-primary flex-grow-1">
+              <i class="bi bi-pencil"></i> Editar
+            </a>
+            <form method="POST" action="/espacios/<%= s.id %>/<%= s.active ? 'desactivar' : 'activar' %>"
+                  class="form-estado flex-grow-1" data-nombre="<%= s.name %>" data-accion="<%= s.active ? 'desactivar' : 'activar' %>">
+              <% if (s.active) { %>
+                <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-arrow-down-circle"></i> Dar de baja</button>
+              <% } else { %>
+                <button class="btn btn-sm btn-outline-success w-100"><i class="bi bi-arrow-up-circle"></i> Activar</button>
+              <% } %>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script src="/js/visor-foto.js"></script>
+<script>
+  // Confirmacion antes de dar de baja o activar un salon
+  document.querySelectorAll('.form-estado').forEach(form => {
+    form.addEventListener('submit', e => {
+      e.preventDefault()
+      const baja = form.dataset.accion === 'desactivar'
+      Swal.fire({
+        icon: 'question',
+        title: baja ? '¿Dar de baja el salón?' : '¿Activar el salón?',
+        text: baja
+          ? `${form.dataset.nombre} dejará de ofrecerse para eventos. Los eventos anteriores se conservan.`
+          : `${form.dataset.nombre} volverá a ofrecerse para eventos.`,
+        showCancelButton: true,
+        confirmButtonText: baja ? 'Sí, dar de baja' : 'Sí, activar',
+        cancelButtonText: 'Cancelar'
+      }).then(r => { if (r.isConfirmed) form.submit() })
+    })
+  })
+
+  // Mensaje despues de guardar, dar de baja, etc. (llega desde el controlador)
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/espacios')
+</script>
+</body>
+</html>

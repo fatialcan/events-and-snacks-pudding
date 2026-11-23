@@ -40,7 +40,6 @@ const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', curren
 // La vista lo guarda en una variable de JavaScript, asi agregar platillos a la comanda
 // no necesita ir al servidor en cada clic. El servidor vuelve a validar todo al cobrar.
 exports.mostrar = async (req, res) => {
-    if (!(await sesionAbierta(db, req.user.id))) return res.redirect('/caja?error=sinCaja')
      // "hoy" en hora de Mexico (ver utils/fechas.js). Se usa para ofertas y platillos de temporada.
      const hoy = hoyMexico()
      const [productos] = await db.query(

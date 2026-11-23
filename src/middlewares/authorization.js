@@ -50,6 +50,7 @@ function construirMenu(user) {
     { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
     { titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') },
     { titulo: 'Inventario de brincolines', icono: 'bi-box-seam-fill', ruta: '/brincolines', visible: tieneRol(user, 'administrador') },
+    { titulo: 'Salones', icono: 'bi-house-heart-fill', ruta: '/espacios', visible: tieneRol(user, 'administrador') },
     { titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
     { titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
     
@@ -59,3 +60,4 @@ function construirMenu(user) {
 
 // Exporta las funciones para que el router pueda usarlas
 module.exports = { tieneRol, tieneArea, requireRole, requireArea, construirMenu }
+

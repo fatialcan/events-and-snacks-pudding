@@ -155,7 +155,7 @@ async function motivoNoRentable(cx, brincolin, fecha, hoy) {
 // Datos del formulario con valores por defecto, para volver a pintarlo si hay errores
 function datosVacios(fecha) {
   return {
-    fecha, nombre: '', telefono: '', calle: '', numero: '', colonia: '', cp: '', referencias: '',
+    fecha, nombre: '', telefono: '', calle: '', numero: '', colonia: '', ciudad: '', cp: '', referencias: '',
     metodo: 'efectivo', recibido: '', folio: ''
   }
 }
@@ -218,6 +218,7 @@ exports.rentar = async (req, res) => {
   const calle = String(body.calle || '').trim()
   const numero = String(body.numero || '').trim()
   const colonia = String(body.colonia || '').trim()
+  const ciudad = String(body.ciudad || '').trim()
   const cp = String(body.cp || '').trim()
   const referencias = String(body.referencias || '').trim()
 
@@ -225,16 +226,18 @@ exports.rentar = async (req, res) => {
   else if (nombre.length > 100) errores.push('El nombre no puede pasar de 100 caracteres.')
   if (!/^\d{10}$/.test(telefono)) errores.push('El teléfono debe tener 10 dígitos.')
   if (!calle) errores.push('Escribe la calle del domicilio de entrega.')
-  else if (calle.length > 70) errores.push('La calle no puede pasar de 70 caracteres.')
+  else if (calle.length > 60) errores.push('La calle no puede pasar de 60 caracteres.')
   if (!numero) errores.push('Escribe el número del domicilio (o "S/N").')
   else if (numero.length > 10) errores.push('El número no puede pasar de 10 caracteres.')
   if (!colonia) errores.push('Escribe la colonia.')
   else if (colonia.length > 50) errores.push('La colonia no puede pasar de 50 caracteres.')
+  if (!ciudad) errores.push('Escribe la ciudad o municipio.')
+  else if (ciudad.length > 40) errores.push('La ciudad no puede pasar de 40 caracteres.')
   if (!/^\d{5}$/.test(cp)) errores.push('El código postal debe tener 5 dígitos.')
-  if (referencias.length > 80) errores.push('Las referencias no pueden pasar de 80 caracteres.')
+  if (referencias.length > 60) errores.push('Las referencias no pueden pasar de 60 caracteres.')
 
-  // "Hidalgo #12, Col. Centro, C.P. 38980. Ref: casa azul"
-  const domicilio = `${calle} #${numero}, Col. ${colonia}, C.P. ${cp}` + (referencias ? `. Ref: ${referencias}` : '')
+  // "Hidalgo #12, Col. Centro, Uriangato, C.P. 38980. Ref: casa azul" (maximo 246 caracteres, caben en los 255 de la columna)
+  const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}, C.P. ${cp}` + (referencias ? `. Ref: ${referencias}` : '')
 
   // El precio sale de la BASE DE DATOS, nunca del formulario (el navegador no manda montos)
   const rentaCentavos = aCentavos(brincolin.price)
@@ -261,7 +264,7 @@ exports.rentar = async (req, res) => {
   }
 
   const datos = {
-    fecha, nombre, telefono, calle, numero, colonia, cp, referencias,
+    fecha, nombre, telefono, calle, numero, colonia, ciudad, cp, referencias,
     metodo: METODOS.includes(metodo) ? metodo : 'efectivo',
     recibido: String(body.recibido || ''), folio: String(body.folio || '')
   }

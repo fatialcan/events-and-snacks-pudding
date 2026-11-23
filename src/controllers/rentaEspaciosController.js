@@ -1,0 +1,754 @@
+const conexion = require('../database/db')
+const { hoyMexico, leerFecha, sumarDias } = require('../utils/fechas')
+const { sesionAbierta, aCentavos } = require('../utils/caja')
+
+// Version con promesas del pool, igual que en los demas controladores
+const db = conexion.promise()
+
+const METODOS = ['efectivo', 'transferencia', 'tarjeta']
+const GARANTIA_CENTAVOS = 100000 // cuota de garantia del salon: $1,000.00 (regla del negocio)
+
+// REGLAS DE ANTICIPACION (si el profesor las cambia, se cambian solo aqui)
+//   ANTICIPACION_MINIMA_DIAS: cuantos dias antes como minimo se puede apartar (1 = desde manana)
+//   DIAS_PARA_ANTICIPO: con menos dias que estos, el evento se paga COMPLETO (no se permite el 50%)
+const ANTICIPACION_MINIMA_DIAS = 1
+const DIAS_PARA_ANTICIPO = 2
+const DIAS_SALDO = 1 // el saldo se liquida a mas tardar 1 dia antes del evento (siempre, sin importar cuando se aparto)
+
+// Horario del evento (fijo): los alimentos se entregan dentro de este lapso
+const HORA_INICIO = '10:00'
+const HORA_FIN = '22:00'
+
+const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+
+// La BD guarda las fechas con hora en UTC; el negocio esta en Mexico (misma proteccion que cocinaController)
+const formatoHora = (() => {
+  try {
+    return new Intl.DateTimeFormat('es-MX', { timeStyle: 'short', timeZone: 'America/Mexico_City' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('es-MX', { timeStyle: 'short' })
+  }
+})()
+
+// Dias que faltan de 'desde' a 'hasta' (ambas AAAA-MM-DD). Se calcula en UTC para que el
+// horario del servidor no mueva el dia (mismo cuidado que utils/fechas.js).
+function diasEntre(desde, hasta) {
+  const [a1, m1, d1] = desde.split('-').map(Number)
+  const [a2, m2, d2] = hasta.split('-').map(Number)
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000)
+}
+
+// '2026-11-25' -> 'miércoles, 25 de noviembre de 2026'
+function etiquetaLarga(texto) {
+  const [anio, mes, dia] = texto.split('-').map(Number)
+  return new Intl.DateTimeFormat('es-MX', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+  }).format(new Date(Date.UTC(anio, mes - 1, dia)))
+}
+
+
+// ===================== DISPONIBILIDAD DE SALONES (HU-26) =====================
+
+// GET /caja/espacios?fecha=AAAA-MM-DD&ver=libres|todos
+// Para la fecha elegida, dice que salones estan LIBRES y cuales no (y por que), para que el
+// cajero ofrezca solo los que si puede apartar. Por defecto: hoy y solo los libres.
+//
+// Un salon esta ocupado un dia cuando tiene un evento con esa fecha (events). La BD ademas lo
+// impide con UNIQUE(space_id, event_date): un evento por salon por dia.
+//
+// Un salon libre tampoco se ofrece si ese dia no quedan brincolines libres para su paquete
+// (cada salon incluye 1 o 2 brincolines, que se eligen al apartar). Es la misma regla de la
+// agenda de brincolines (HU-20), porque rentas y eventos comparten el inventario.
+exports.agenda = async (req, res) => {
+  const hoy = hoyMexico()
+
+  let fecha = leerFecha(req.query.fecha) // null = vacia, false = no valida, o 'AAAA-MM-DD'
+  let mensajeError = ''
+  if (fecha === false) mensajeError = 'La fecha no es válida, se muestra la de hoy.'
+  // Aviso que mandara la pantalla de apartado cuando el salon ya no se pudo apartar
+  if (req.query.error) mensajeError = String(req.query.error).slice(0, 200)
+  if (!fecha) fecha = hoy
+
+  // El cajero solo ofrece y cobra: ve unicamente los libres (se fuerza aqui, en el servidor,
+  // para que escribir ?ver=todos en la URL no le sirva). El administrador si puede ver todos.
+  const esCajero = req.user.role === 'cajero'
+  const ver = !esCajero && req.query.ver === 'todos' ? 'todos' : 'libres'
+
+  // Salones activos y, si tienen evento ese dia, quien lo aparto
+  const [filas] = await db.query(
+    `SELECT s.id, s.name, s.capacity, s.price, s.included_bouncers, s.furniture, s.image,
+            e.id AS evento_id, c.name AS responsable
+       FROM spaces s
+       LEFT JOIN events e    ON e.space_id = s.id AND e.event_date = ?
+       LEFT JOIN customers c ON c.id = e.customer_id
+      WHERE s.active = 1
+      ORDER BY s.capacity, s.name`,
+    [fecha]
+  )
+
+  // Brincolines libres ese dia. Misma regla que la agenda de brincolines: activo, no danado,
+  // sin reserva esa fecha y, si la fecha es HOY, disponible fisicamente (para fechas futuras
+  // ya se habra regresado y limpiado).
+  const [[{ libres: brincolinesLibres }]] = await db.query(
+    `SELECT COUNT(*) AS libres
+       FROM bouncers b
+      WHERE b.active = 1
+        AND b.status <> 'danado'
+        AND (? OR b.status = 'disponible')
+        AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
+                         WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)`,
+    [fecha > hoy ? 1 : 0, fecha]
+  )
+
+  // Estado de cada salon EN ESA FECHA
+  const salones = filas.map((s) => {
+    let estado, detalle
+    if (s.evento_id) {
+      estado = 'ocupado'
+      detalle = 'Apartado por ' + s.responsable
+    } else if (fecha < hoy) {
+      estado = 'pasada'
+      detalle = 'Fecha pasada'
+    } else if (Number(brincolinesLibres) < s.included_bouncers) {
+      estado = 'sin_brincolines'
+      detalle = 'Sin brincolines libres para el paquete (necesita ' + s.included_bouncers +
+                ', quedan ' + brincolinesLibres + ')'
+    } else {
+      estado = 'libre'
+      detalle = ''
+    }
+    return { ...s, estado, detalle }
+  })
+
+  const libres = salones.filter((s) => s.estado === 'libre').length
+  // Libres primero (el cajero ofrece de arriba hacia abajo); dentro de cada grupo se conserva
+  // el orden por capacidad (Array.sort es estable)
+  salones.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
+
+  res.render('caja-espacios', {
+    fecha,
+    fechaTexto: etiquetaLarga(fecha),
+    esHoy: fecha === hoy,
+    ver,
+    puedeVerTodos: !esCajero,
+    anterior: sumarDias(fecha, -1),
+    siguiente: sumarDias(fecha, 1),
+    resumen: { libres, total: salones.length, brincolinesLibres: Number(brincolinesLibres) },
+    salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre') : salones,
+    mensajeError
+  })
+}
+
+
+
+// ===================== APARTAR UN SALON (HU-27 y HU-28) =====================
+
+// Revisa si un salon se puede apartar en una fecha. Es la MISMA regla de la agenda (HU-26), pero
+// aqui se vuelve a comprobar en el servidor porque entre que el cajero vio la agenda y pulso
+// "Registrar" otra persona pudo apartarlo. Devuelve un texto de error o ''.
+// 'cx' puede ser el pool o una conexion con transaccion (en ese caso la fila ya va bloqueada).
+async function motivoNoApartable(cx, salon, fecha, hoy) {
+  if (!salon || !salon.active) return 'Ese salón no existe o está dado de baja.'
+  if (diasEntre(hoy, fecha) < ANTICIPACION_MINIMA_DIAS) {
+    return ANTICIPACION_MINIMA_DIAS === 1
+      ? 'Un salón se aparta desde mañana: la fecha no puede ser hoy ni anterior.'
+      : 'Un salón se aparta con al menos ' + ANTICIPACION_MINIMA_DIAS + ' días de anticipación.'
+  }
+  const [eventos] = await cx.query('SELECT id FROM events WHERE space_id = ? AND event_date = ?', [salon.id, fecha])
+  if (eventos.length > 0) return 'Ese salón ya está apartado para esa fecha.'
+  return ''
+}
+
+// Brincolines que se pueden elegir ese dia: activos, no danados y sin reserva en la agenda unica.
+// (La fecha siempre es de manana en adelante, asi que el estado fisico de hoy no cuenta.)
+async function brincolinesLibres(cx, fecha) {
+  const [filas] = await cx.query(
+    `SELECT b.id, b.name, b.measures, b.motors, b.image
+       FROM bouncers b
+      WHERE b.active = 1 AND b.status <> 'danado'
+        AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
+                         WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
+      ORDER BY b.name`,
+    [fecha]
+  )
+  return filas
+}
+
+// Platillos que se pueden pedir para el evento: el MISMO menu de comida rapida, con el precio
+// que se vende HOY (si hay una oferta vigente, el precio de la oferta). Solo platillo y cantidad:
+// los alimentos de un evento no llevan ingredientes quitados ni toppings.
+async function menuEvento(cx, hoy) {
+  const [filas] = await cx.query(
+    `SELECT p.id, p.name, c.name AS categoria,
+            COALESCE((SELECT MIN(ofe.special_price) FROM offers ofe
+                       WHERE ofe.product_id = p.id AND ofe.active = 1
+                         AND ? BETWEEN ofe.start_date AND ofe.end_date), p.price) AS precio
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+      WHERE p.active = 1 AND c.active = 1
+        AND (p.available_from IS NULL OR p.available_from <= ?)
+        AND (p.available_until IS NULL OR p.available_until >= ?)
+      ORDER BY c.name, p.name`,
+    [hoy, hoy, hoy]
+  )
+  return filas.map((f) => ({ id: f.id, name: f.name, categoria: f.categoria, precio: Number(f.precio) }))
+}
+
+// Agrupa el menu por categoria para pintarlo: [{ nombre, platillos: [...] }]
+function agruparPorCategoria(menu) {
+  const grupos = new Map()
+  menu.forEach((p) => {
+    if (!grupos.has(p.categoria)) grupos.set(p.categoria, [])
+    grupos.get(p.categoria).push(p)
+  })
+  return [...grupos.entries()].map(([nombre, platillos]) => ({ nombre, platillos }))
+}
+
+// Montos del evento, TODO en centavos. 'comidaCentavos' es 0 hasta que se agreguen los
+// alimentos (HU-29): el 50% se calcula sobre el TOTAL con comida.
+//   anticipo = la mitad del total, redondeada hacia ARRIBA al centavo (el saldo nunca sobra)
+function calcularMontos(rentaCentavos, comidaCentavos = 0) {
+  const total = rentaCentavos + comidaCentavos
+  return { renta: rentaCentavos, comida: comidaCentavos, total, anticipo: Math.ceil(total / 2), garantia: GARANTIA_CENTAVOS }
+}
+
+// Datos del formulario con valores por defecto, para volver a pintarlo si hay errores
+function datosVacios(fecha) {
+  return {
+    fecha, nombre: '', telefono: '', calle: '', numero: '', colonia: '', ciudad: '', cp: '', referencias: '',
+    brincolines: [], alimentos: 'no', hora: '', cantidades: {},
+    pago: 'anticipo', metodo: 'efectivo', recibido: '', folio: ''
+  }
+}
+
+async function pintarFormulario(res, { salon, fecha, datos, errores, estado = 200 }) {
+  const hoy = hoyMexico()
+  const libres = await brincolinesLibres(db, fecha)
+  const categorias = agruparPorCategoria(await menuEvento(db, hoy))
+  const dias = diasEntre(hoy, fecha)
+  const m = calcularMontos(aCentavos(salon.price))
+  return res.status(estado).render('renta-espacio-form', {
+    salon,
+    datos,
+    errores,
+    libres,
+    categorias,
+    horario: { inicio: HORA_INICIO, fin: HORA_FIN },
+    fechaTexto: etiquetaLarga(fecha),
+    soloCompleto: dias < DIAS_PARA_ANTICIPO, // muy cerca del evento: no se permite el 50%
+    dias,
+    montos: {
+      renta: m.renta / 100, comida: m.comida / 100, total: m.total / 100,
+      anticipo: m.anticipo / 100, garantia: m.garantia / 100
+    }
+  })
+}
+
+// GET /caja/espacios/:id/apartar?fecha=AAAA-MM-DD
+// Formulario del apartado. Llega desde la tarjeta "Libre" de la disponibilidad, con la fecha elegida.
+exports.mostrarApartar = async (req, res) => {
+  const hoy = hoyMexico()
+  const [filas] = await db.query('SELECT * FROM spaces WHERE id = ?', [Number(req.params.id)])
+  const salon = filas[0]
+  const fecha = leerFecha(req.query.fecha)
+
+  // Sin fecha valida no hay nada que apartar: se regresa a la disponibilidad
+  if (!fecha) return res.redirect('/caja/espacios?error=' + encodeURIComponent('Elige primero la fecha del evento.'))
+
+  let motivo = await motivoNoApartable(db, salon, fecha, hoy)
+  if (!motivo) {
+    const libres = await brincolinesLibres(db, fecha)
+    if (libres.length < salon.included_bouncers) {
+      motivo = 'No hay brincolines libres suficientes para el paquete de ese salón en esa fecha.'
+    }
+  }
+  if (motivo) return res.redirect('/caja/espacios?fecha=' + fecha + '&error=' + encodeURIComponent(motivo))
+
+  return pintarFormulario(res, { salon, fecha, datos: datosVacios(fecha), errores: [] })
+}
+
+// POST /caja/espacios/:id/apartar
+// Registra el apartado: responsable + evento + brincolines en la agenda + cobro (anticipo o pago
+// completo, y garantia). TODO se guarda en una sola transaccion: o queda completo o no queda nada.
+exports.apartar = async (req, res) => {
+  const hoy = hoyMexico()
+  const idSalon = Number(req.params.id)
+  const [filas] = await db.query('SELECT * FROM spaces WHERE id = ?', [idSalon])
+  const salon = filas[0]
+  if (!salon) return res.redirect('/caja/espacios?error=' + encodeURIComponent('Ese salón no existe.'))
+
+  const body = req.body
+  const errores = []
+
+  // ---- 1. Validar lo que capturo el cajero ----
+  let fecha = leerFecha(body.fecha)
+  if (!fecha) {
+    errores.push('La fecha del evento no es válida. Vuelve a elegirla en la disponibilidad.')
+    fecha = sumarDias(hoy, ANTICIPACION_MINIMA_DIAS)
+  }
+  const nombre = String(body.nombre || '').trim()
+  // Telefono: se aceptan espacios, guiones y parentesis, pero deben quedar 10 digitos
+  const telefono = String(body.telefono || '').replace(/[\s\-()]/g, '')
+  // Domicilio por campos; en la BD se guarda como un solo texto (customers.address)
+  const calle = String(body.calle || '').trim()
+  const numero = String(body.numero || '').trim()
+  const colonia = String(body.colonia || '').trim()
+  const ciudad = String(body.ciudad || '').trim()
+  const cp = String(body.cp || '').trim()
+  const referencias = String(body.referencias || '').trim()
+
+  if (!nombre) errores.push('Escribe el nombre del responsable del evento.')
+  else if (nombre.length > 100) errores.push('El nombre no puede pasar de 100 caracteres.')
+  if (!/^\d{10}$/.test(telefono)) errores.push('El teléfono debe tener 10 dígitos.')
+  if (!calle) errores.push('Escribe la calle del domicilio del responsable.')
+  else if (calle.length > 60) errores.push('La calle no puede pasar de 60 caracteres.')
+  if (!numero) errores.push('Escribe el número del domicilio (o "S/N").')
+  else if (numero.length > 10) errores.push('El número no puede pasar de 10 caracteres.')
+  if (!colonia) errores.push('Escribe la colonia.')
+  else if (colonia.length > 50) errores.push('La colonia no puede pasar de 50 caracteres.')
+  if (!ciudad) errores.push('Escribe la ciudad o municipio.')
+  else if (ciudad.length > 40) errores.push('La ciudad no puede pasar de 40 caracteres.')
+  if (!/^\d{5}$/.test(cp)) errores.push('El código postal debe tener 5 dígitos.')
+  if (referencias.length > 60) errores.push('Las referencias no pueden pasar de 60 caracteres.')
+
+  // "Hidalgo #12, Col. Centro, Uriangato, C.P. 38980. Ref: casa azul" (maximo 246 caracteres, caben en los 255 de la columna)
+  const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}, C.P. ${cp}` + (referencias ? `. Ref: ${referencias}` : '')
+
+  // Brincolines elegidos: llegan como un id (uno solo marcado) o como una lista. Deben ser
+  // EXACTAMENTE los que incluye el salon y no repetirse.
+  const elegidos = [...new Set([].concat(body.brincolines || []).map(Number))].filter((n) => Number.isInteger(n) && n > 0)
+  if (elegidos.length !== salon.included_bouncers) {
+    errores.push('Elige ' + salon.included_bouncers + ' ' + (salon.included_bouncers === 1 ? 'brincolín' : 'brincolines') + ' de los disponibles.')
+  }
+
+  // Alimentos (HU-29): opcionales. Con alimentos hace falta UNA hora de entrega dentro del horario
+  // del evento y al menos un platillo. Los precios salen de la BD, el navegador solo manda cantidades.
+  const conAlimentos = body.alimentos === 'si'
+  const horaTexto = String(body.hora || '').trim()
+  // Los campos se llaman cantidad_<id> (planos). Con cantidad[<id>] el parser de Express (qs) arma un
+  // ARREGLO cuando los ids son chicos y los ids se pierden.
+  const cantidades = {} // lo capturado, para volver a pintar el formulario
+  Object.keys(body).forEach((nombreCampo) => {
+    const m = /^cantidad_(\d+)$/.exec(nombreCampo)
+    if (m) cantidades[m[1]] = String(body[nombreCampo] == null ? '' : body[nombreCampo]).trim()
+  })
+
+  const partidas = []
+  let comidaCentavos = 0
+  let entrega = null // fecha y hora de entrega en UTC, como las guarda la BD
+  if (conAlimentos) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(horaTexto)) {
+      errores.push('Captura la hora de entrega de los alimentos.')
+    } else if (horaTexto < HORA_INICIO || horaTexto > HORA_FIN) {
+      errores.push('Los alimentos se entregan entre las 10:00 am y las 10:00 pm.')
+    } else {
+      // Mexico es UTC-6 todo el ano (sin horario de verano): la hora local se pasa a UTC
+      entrega = new Date(fecha + 'T' + horaTexto + ':00-06:00').toISOString().slice(0, 19).replace('T', ' ')
+    }
+
+    const menu = await menuEvento(db, hoy)
+    const porId = new Map(menu.map((p) => [p.id, p]))
+    let cantidadInvalida = false
+    Object.entries(cantidades).forEach(([id, texto]) => {
+      if (texto === '' || /^0+$/.test(texto)) return // sin cantidad = no se pidio
+      if (!/^\d{1,3}$/.test(texto) || !porId.has(Number(id))) { cantidadInvalida = true; return }
+      partidas.push({ producto: porId.get(Number(id)), cantidad: Number(texto) })
+    })
+    if (cantidadInvalida) errores.push('Revisa las cantidades: deben ser números enteros de 1 a 999 de platillos del menú.')
+    else if (partidas.length === 0) errores.push('Elige al menos un platillo, o marca "Sin alimentos".')
+    comidaCentavos = partidas.reduce((suma, p) => suma + p.cantidad * aCentavos(p.producto.precio), 0)
+  }
+
+  // Forma de apartar. Con poca anticipacion el 50% no se permite: se valida AQUI, no en el navegador.
+  const dias = diasEntre(hoy, fecha)
+  const pago = body.pago === 'completo' ? 'completo' : 'anticipo'
+  if (pago === 'anticipo' && dias < DIAS_PARA_ANTICIPO) {
+    errores.push('Faltan ' + dias + ' día(s) para el evento: debe pagarse completo.')
+  }
+
+  // El precio sale de la BASE DE DATOS, nunca del formulario (el navegador no manda montos)
+  const montos = calcularMontos(aCentavos(salon.price), comidaCentavos)
+  const pagoCentavos = pago === 'completo' ? montos.total : montos.anticipo
+  const ahoraCentavos = pagoCentavos + montos.garantia // lo que se cobra en este momento
+
+  // ---- 2. Validar el pago (igual que en brincolines) ----
+  const metodo = body.metodo
+  let recibidoCentavos = null
+  let folio = null
+  if (!METODOS.includes(metodo)) {
+    errores.push('Elige la forma de pago.')
+  } else if (metodo === 'efectivo') {
+    const recibido = String(body.recibido || '').trim()
+    recibidoCentavos = /^\d+(\.\d{1,2})?$/.test(recibido) ? aCentavos(recibido) : NaN
+    if (!Number.isFinite(recibidoCentavos) || recibidoCentavos < ahoraCentavos) {
+      errores.push('El efectivo recibido no cubre el total (' + formatoDinero.format(ahoraCentavos / 100) + ').')
+    } else if (recibidoCentavos > 99999999) {
+      errores.push('El efectivo recibido no es válido.')
+    }
+  } else {
+    folio = String(body.folio || '').trim()
+    if (!folio) errores.push('Captura el folio del pago.')
+    else if (folio.length > 50) errores.push('El folio no puede pasar de 50 caracteres.')
+  }
+
+  const datos = {
+    fecha, nombre, telefono, calle, numero, colonia, ciudad, cp, referencias,
+    brincolines: elegidos.map(String), alimentos: conAlimentos ? 'si' : 'no', hora: horaTexto, cantidades, pago,
+    metodo: METODOS.includes(metodo) ? metodo : 'efectivo',
+    recibido: String(body.recibido || ''), folio: String(body.folio || '')
+  }
+  if (errores.length > 0) return pintarFormulario(res, { salon, fecha, datos, errores, estado: 400 })
+
+  // ---- 3. Guardar todo en una transaccion ----
+  const cx = await db.getConnection()
+  let idEvento
+  try {
+    await cx.beginTransaction()
+
+    // Sin caja abierta no se cobra. FOR UPDATE: si se hace el corte en otra pestana, espera.
+    const sesionId = await sesionAbierta(cx, req.user.id, true)
+    if (!sesionId) {
+      await cx.rollback()
+      return pintarFormulario(res, {
+        salon, fecha, datos, estado: 409,
+        errores: ['Primero abre tu caja en "Mi caja" para poder cobrar.']
+      })
+    }
+
+    // Se bloquea la fila del salon: si dos cajeros lo apartan al mismo tiempo, el segundo espera
+    // aqui y, al entrar, ya ve que esta apartado. (La BD ademas lo impide con el UNIQUE de events.)
+    const [bloqueado] = await cx.query('SELECT * FROM spaces WHERE id = ? FOR UPDATE', [idSalon])
+    const motivo = await motivoNoApartable(cx, bloqueado[0], fecha, hoy)
+    if (motivo) {
+      await cx.rollback()
+      return pintarFormulario(res, { salon, fecha, datos, errores: [motivo], estado: 409 })
+    }
+
+    // Se bloquean los brincolines elegidos (siempre en orden de id, para que dos cajeros no se
+    // esperen el uno al otro) y se comprueba que SIGAN libres ese dia.
+    const [brincolines] = await cx.query(
+      "SELECT id FROM bouncers WHERE id IN (?) AND active = 1 AND status <> 'danado' ORDER BY id FOR UPDATE",
+      [elegidos]
+    )
+    const [ocupados] = await cx.query(
+      'SELECT bouncer_id FROM bouncer_bookings WHERE booking_date = ? AND bouncer_id IN (?)',
+      [fecha, elegidos]
+    )
+    if (brincolines.length !== elegidos.length || ocupados.length > 0) {
+      await cx.rollback()
+      return pintarFormulario(res, {
+        salon, fecha, datos, estado: 409,
+        errores: ['Alguno de los brincolines elegidos ya no está disponible para esa fecha. Elige otros.']
+      })
+    }
+
+    // El responsable NO es un catalogo: se guarda su registro con este evento
+    const [responsable] = await cx.query(
+      'INSERT INTO customers (name, phone, address) VALUES (?, ?, ?)',
+      [nombre, telefono, domicilio]
+    )
+    // space_price = precio de HOY (si manana sube, este evento conserva el que se cobro)
+    const [evento] = await cx.query(
+      `INSERT INTO events (space_id, customer_id, event_date, space_price, deposit_amount, created_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [idSalon, responsable.insertId, fecha, montos.renta / 100, montos.garantia / 100, req.user.id]
+    )
+    idEvento = evento.insertId
+
+    // Apartar el dia de cada brincolin en la agenda unica
+    for (const idBrincolin of elegidos) {
+      await cx.query(
+        'INSERT INTO bouncer_bookings (bouncer_id, booking_date, event_id) VALUES (?, ?, ?)',
+        [idBrincolin, fecha, idEvento]
+      )
+    }
+
+    // Alimentos del evento: UNA comanda tipo 'evento' con su hora de entrega. Nace 'pendiente' y la
+    // cocina la atiende. No lleva pago propio: se cobra dentro del anticipo / pago del evento.
+    if (partidas.length > 0) {
+      const [comanda] = await cx.query(
+        "INSERT INTO orders (type, event_id, deliver_at, cashier_id) VALUES ('evento', ?, ?, ?)",
+        [idEvento, entrega, req.user.id]
+      )
+      for (const partida of partidas) {
+        // unit_price guarda el precio de HOY: si manana cambia el platillo, este evento no cambia
+        await cx.query(
+          'INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?)',
+          [comanda.insertId, partida.producto.id, partida.cantidad, partida.producto.precio]
+        )
+      }
+    }
+
+    // Dos cobros: el anticipo (o pago completo) y la garantia. Asi el corte los separa y, al
+    // recibir el salon, la garantia se puede devolver sola.
+    await cx.query(
+      `INSERT INTO payments (cash_session_id, kind, concept, method, amount, received_amount, reference, event_id)
+       VALUES (?, 'cobro', ?, ?, ?, ?, ?, ?)`,
+      [sesionId, pago === 'completo' ? 'pago_total_evento' : 'anticipo_evento', metodo,
+       pagoCentavos / 100, recibidoCentavos === null ? null : pagoCentavos / 100, folio, idEvento]
+    )
+    await cx.query(
+      `INSERT INTO payments (cash_session_id, kind, concept, method, amount, received_amount, reference, event_id)
+       VALUES (?, 'cobro', 'garantia', ?, ?, ?, ?, ?)`,
+      [sesionId, metodo, montos.garantia / 100, recibidoCentavos === null ? null : montos.garantia / 100, folio, idEvento]
+    )
+
+    await cx.commit()
+  } catch (error) {
+    await cx.rollback()
+    console.error(error)
+    // Si otra persona lo aparto justo antes, el UNIQUE de la BD avisa con ER_DUP_ENTRY
+    const choque = error.code === 'ER_DUP_ENTRY'
+    return pintarFormulario(res, {
+      salon, fecha, datos, estado: choque ? 409 : 500,
+      errores: [choque ? 'Ese salón o alguno de los brincolines ya está apartado para esa fecha.'
+                       : 'Error del servidor. El apartado no se registró; intenta de nuevo.']
+    })
+  } finally {
+    cx.release()
+  }
+
+  const cambio = recibidoCentavos === null ? 0 : (recibidoCentavos - ahoraCentavos) / 100
+  return res.redirect('/caja/espacios/eventos/' + idEvento + '?ok=creado&cambio=' + cambio)
+}
+
+
+// ===================== RESUMEN DEL EVENTO =====================
+
+// Datos completos de un evento (para la pantalla de resumen y, despues, para el contrato)
+async function cargarEvento(id) {
+  const [filas] = await db.query(
+    `SELECT e.id, e.event_date, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
+            e.space_price, e.deposit_amount, e.created_at,
+            s.name AS salon, s.capacity, s.furniture,
+            c.name AS responsable, c.phone AS telefono, c.address AS domicilio,
+            u.name AS cajero
+       FROM events e
+       JOIN spaces s    ON s.id = e.space_id
+       JOIN customers c ON c.id = e.customer_id
+       JOIN users u     ON u.id = e.created_by
+      WHERE e.id = ?`,
+    [id]
+  )
+  if (filas.length === 0) return null
+
+  const [brincolines] = await db.query(
+    `SELECT b.name, b.measures, b.motors
+       FROM bouncer_bookings bk JOIN bouncers b ON b.id = bk.bouncer_id
+      WHERE bk.event_id = ? ORDER BY b.name`,
+    [id]
+  )
+  const [pagos] = await db.query(
+    `SELECT concept, method, amount, reference
+       FROM payments WHERE event_id = ? AND kind = 'cobro' ORDER BY id`,
+    [id]
+  )
+  // Alimentos del evento (HU-29): partidas de las comandas tipo 'evento' no canceladas
+  const [partidas] = await db.query(
+    `SELECT o.deliver_at, oi.quantity, oi.unit_price, p.name
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN products p ON p.id = oi.product_id
+      WHERE o.event_id = ? AND o.status <> 'cancelada'
+      ORDER BY o.id, oi.id`,
+    [id]
+  )
+  const [[comida]] = await db.query(
+    `SELECT COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS total
+       FROM orders o JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.event_id = ? AND o.status <> 'cancelada'`,
+    [id]
+  )
+  const entrega = partidas.length > 0 && partidas[0].deliver_at ? formatoHora.format(partidas[0].deliver_at) : ''
+  return { ...filas[0], brincolines, pagos, comida: Number(comida.total), partidas, entrega }
+}
+
+// Montos del evento en centavos. Total = salon + alimentos. Pagado = anticipo / pago completo / saldo
+// (la garantia NO cuenta: se devuelve o se retiene al recibir el salon).
+function montosEvento(evento) {
+  const renta = aCentavos(evento.space_price)
+  const comida = aCentavos(evento.comida)
+  const total = renta + comida
+  const pagado = evento.pagos
+    .filter((p) => ['anticipo_evento', 'saldo_evento', 'pago_total_evento'].includes(p.concept))
+    .reduce((suma, p) => suma + aCentavos(p.amount), 0)
+  const garantia = evento.pagos
+    .filter((p) => p.concept === 'garantia')
+    .reduce((suma, p) => suma + aCentavos(p.amount), 0)
+  return { renta, comida, total, pagado, garantia, saldo: total - pagado }
+}
+
+// GET /caja/espacios/eventos/:id
+// Resumen del evento ya apartado: que se pago, que falta y la garantia.
+exports.verEvento = async (req, res) => {
+  const evento = await cargarEvento(Number(req.params.id))
+  if (!evento) {
+    return res.status(404).render('error', { titulo: 'Evento no encontrado', mensaje: 'Ese evento no existe.' })
+  }
+
+  const m = montosEvento(evento)
+  const cambio = Number(req.query.cambio)
+
+  res.render('renta-espacio-listo', {
+    evento,
+    fechaTexto: etiquetaLarga(evento.fecha),
+    limiteSaldo: m.saldo > 0 ? etiquetaLarga(sumarDias(evento.fecha, -DIAS_SALDO)) : '',
+    montos: {
+      renta: m.renta / 100,
+      comida: m.comida / 100,
+      total: m.total / 100,
+      pagado: m.pagado / 100,
+      saldo: m.saldo / 100,
+      garantia: m.garantia / 100
+    },
+    metodo: evento.pagos[0] ? evento.pagos[0].method : '',
+    folio: evento.pagos[0] ? evento.pagos[0].reference : null,
+    cambio: req.query.ok === 'creado' && Number.isFinite(cambio) ? cambio : 0,
+    recienCreado: req.query.ok === 'creado'
+  })
+}
+
+
+// ===================== CONTRATO DE RENTA DE SALON EN PDF (HU-31) =====================
+
+// Clausulas del contrato. Es una PLANTILLA FIJA: solo cambia en los datos del responsable, el
+// salon, la fecha, los alimentos y los montos. Para cambiar el texto legal se edita aqui.
+function clausulas(evento, m, limiteSaldo) {
+  const dinero = (centavos) => formatoDinero.format(centavos / 100)
+  const lista = [
+    ['PRIMERA. Objeto.', 'El ARRENDADOR renta al ARRENDATARIO el salón descrito en este contrato, con el mobiliario indicado y los brincolines incluidos que se señalan, para un solo evento en la fecha indicada y dentro del horario de 10:00 am a 10:00 pm de ese mismo día.'],
+    ['SEGUNDA. Entrega y recepción.', 'El salón se entrega a partir de las 10:00 am y debe devolverse a más tardar a las 10:00 pm del mismo día. El responsable del evento debe estar presente tanto en la entrega como en la recepción del salón.']
+  ]
+  if (m.saldo > 0) {
+    lista.push(['TERCERA. Pago.', 'El ARRENDATARIO cubre en este acto ' + dinero(m.pagado) + ' del total del evento y una cuota de garantía de ' + dinero(m.garantia) + '. El saldo de ' + dinero(m.saldo) + ' debe liquidarse a más tardar el ' + limiteSaldo + '.'])
+  } else {
+    lista.push(['TERCERA. Pago.', 'El ARRENDATARIO cubre en este acto el pago completo del evento y una cuota de garantía de ' + dinero(m.garantia) + ', por la forma de pago indicada.'])
+  }
+  if (evento.partidas.length > 0) {
+    lista.push(['CUARTA. Alimentos.', 'Los alimentos indicados en este contrato se entregan en el salón a la hora señalada y están incluidos en el total del evento.'])
+  }
+  lista.push(
+    ['Uso y cuidado.', 'El ARRENDATARIO es responsable del salón, del mobiliario y de los brincolines desde su entrega hasta su recepción, se obliga a darles un uso adecuado y a no exceder la capacidad de ' + evento.capacity + ' personas.'],
+    ['Menores de edad.', 'No puede haber niños o menores de edad en el salón sin la supervisión de un adulto. El ARRENDATARIO, como responsable del evento, debe permanecer presente durante todo el evento y es responsable de los menores que asistan.'],
+    ['Garantía.', 'Al recibir el salón, el personal del ARRENDADOR verifica su estado. Si se entrega limpio y sin daños, la cuota de garantía se devuelve al ARRENDATARIO. Si presenta daños causados por el ARRENDATARIO o sus invitados, y el daño es mayor a la cuota de garantía, el daño se registra y se le cobra. Si el daño no fue causado por el ARRENDATARIO, no se le cobra y se le devuelve la garantía.'],
+    ['Cancelaciones.', 'Una vez registrado el evento no se admiten cancelaciones.']
+  )
+  // Se numeran en orden, sea cual sea el numero de clausulas (la de alimentos es opcional)
+  const ordinales = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA']
+  return lista.map(([encabezado, texto], i) => [ordinales[i] + '. ' + encabezado.replace(/^[A-ZÉ]+\.\s*/, ''), texto])
+}
+
+// GET /caja/espacios/eventos/:id/contrato.pdf
+exports.contrato = async (req, res) => {
+  // pdfkit se carga aqui para que, si no estuviera instalado, solo falle el PDF (igual que el de brincolines)
+  let PDFDocument
+  try {
+    PDFDocument = require('pdfkit')
+  } catch (error) {
+    return res.status(500).render('error', {
+      titulo: 'Falta instalar pdfkit',
+      mensaje: 'Para generar contratos ejecuta: docker exec -it pudding_app npm install pdfkit'
+    })
+  }
+
+  const evento = await cargarEvento(Number(req.params.id))
+  if (!evento) {
+    return res.status(404).render('error', { titulo: 'Contrato no encontrado', mensaje: 'Ese evento no existe.' })
+  }
+
+  const folio = String(evento.id).padStart(6, '0')
+  const doc = new PDFDocument({
+    size: 'LETTER',
+    margins: { top: 50, bottom: 50, left: 55, right: 55 },
+    info: { Title: 'Contrato de renta de salón ' + folio + ' - Events and Snacks Pudding' }
+  })
+  res.setHeader('Content-Type', 'application/pdf')
+  res.setHeader('Content-Disposition', 'inline; filename="contrato-evento-' + evento.id + '.pdf"')
+  doc.pipe(res)
+  dibujarContrato(doc, evento, folio)
+  doc.end()
+}
+
+function dibujarContrato(doc, evento, folio) {
+  const M = doc.page.margins.left
+  const ancho = doc.page.width - M * 2
+  const dinero = (centavos) => formatoDinero.format(centavos / 100)
+  const metodos = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta' }
+  const metodo = evento.pagos[0] ? metodos[evento.pagos[0].method] : ''
+  const m = montosEvento(evento)
+  const limiteSaldo = etiquetaLarga(sumarDias(evento.fecha, -DIAS_SALDO))
+  const fechaContrato = new Intl.DateTimeFormat('es-MX', {
+    dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City'
+  }).format(evento.created_at)
+
+  // Fila "Etiqueta: valor" con la etiqueta en negritas
+  const dato = (etiqueta, valor) => {
+    doc.font('Helvetica-Bold').fontSize(9.5).text(etiqueta + ': ', M, doc.y, { continued: true, width: ancho })
+    doc.font('Helvetica').text(String(valor), { width: ancho })
+  }
+  const titulo = (texto) => {
+    doc.moveDown(0.8)
+    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#000000').text(texto, M, doc.y, { width: ancho })
+    doc.strokeColor('#999999').moveTo(M, doc.y + 1).lineTo(M + ancho, doc.y + 1).stroke()
+    doc.moveDown(0.4)
+  }
+
+  doc.fillColor('#000000')
+  doc.font('Helvetica-Bold').fontSize(15).text('EVENTS AND SNACKS PUDDING', M, 50, { width: ancho, align: 'center' })
+  doc.font('Helvetica-Bold').fontSize(12).text('CONTRATO DE RENTA DE SALÓN', { width: ancho, align: 'center' })
+  doc.moveDown(0.3)
+  doc.font('Helvetica').fontSize(9.5).text('Folio ' + folio + '  ·  ' + fechaContrato, { width: ancho, align: 'center' })
+
+  titulo('PARTES')
+  dato('ARRENDADOR', 'Events and Snacks Pudding (atendió: ' + evento.cajero + ')')
+  dato('ARRENDATARIO (responsable del evento)', evento.responsable)
+  dato('Teléfono', evento.telefono)
+  dato('Domicilio', evento.domicilio)
+
+  titulo('SERVICIO')
+  dato('Salón', evento.salon + ' (capacidad: ' + evento.capacity + ' personas)')
+  dato('Mobiliario incluido', evento.furniture)
+  dato('Fecha del evento', etiquetaLarga(evento.fecha))
+  dato('Horario', 'de 10:00 am a 10:00 pm')
+  dato('Brincolines incluidos', evento.brincolines.length > 0 ? evento.brincolines.map((b) => b.name).join(', ') : 'Ninguno')
+
+  if (evento.partidas.length > 0) {
+    titulo('ALIMENTOS')
+    evento.partidas.forEach((a) => {
+      dato(a.quantity + ' × ' + a.name, formatoDinero.format(a.quantity * Number(a.unit_price)))
+    })
+    if (evento.entrega) dato('Hora de entrega', evento.entrega)
+  }
+
+  titulo('PAGO')
+  dato('Renta del salón', dinero(m.renta))
+  if (m.comida > 0) dato('Alimentos', dinero(m.comida))
+  dato('Total del evento', dinero(m.total))
+  dato('Pagado', dinero(m.pagado))
+  dato('Saldo pendiente', dinero(m.saldo) + (m.saldo > 0 ? ' (a pagar a más tardar el ' + limiteSaldo + ')' : ''))
+  dato('Cuota de garantía', dinero(m.garantia))
+  dato('Forma de pago', metodo)
+
+  titulo('CLÁUSULAS')
+  doc.font('Helvetica').fontSize(9)
+  clausulas(evento, m, limiteSaldo).forEach(([encabezado, texto]) => {
+    doc.font('Helvetica-Bold').text(encabezado + ' ', M, doc.y, { continued: true, width: ancho, align: 'justify' })
+    doc.font('Helvetica').text(texto, { width: ancho, align: 'justify' })
+    doc.moveDown(0.4)
+  })
+
+  // Lineas de firma. Si no cabe en la hoja, pasa completo a la siguiente.
+  if (doc.y > doc.page.height - 150) doc.addPage()
+  doc.moveDown(2.5)
+  const y = doc.y
+  const mitad = ancho / 2
+  doc.strokeColor('#000000')
+  doc.moveTo(M + 10, y).lineTo(M + mitad - 20, y).stroke()
+  doc.moveTo(M + mitad + 20, y).lineTo(M + ancho - 10, y).stroke()
+  doc.font('Helvetica-Bold').fontSize(9)
+  doc.text('EL ARRENDADOR', M + 10, y + 4, { width: mitad - 30, align: 'center' })
+  doc.text('EL ARRENDATARIO', M + mitad + 20, y + 4, { width: mitad - 30, align: 'center' })
+  doc.font('Helvetica').fontSize(8.5)
+  doc.text('Events and Snacks Pudding', M + 10, y + 17, { width: mitad - 30, align: 'center' })
+  doc.text(evento.responsable, M + mitad + 20, y + 17, { width: mitad - 30, align: 'center' })
+}

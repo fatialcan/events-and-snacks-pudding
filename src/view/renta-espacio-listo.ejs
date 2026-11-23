@@ -1,0 +1,61 @@
+<%# Resumen de un evento ya apartado (HU-27). Lleva el boton del contrato en PDF (HU-31).
+    El controlador (rentaEspaciosController.verEvento) manda: evento, fechaTexto, limiteSaldo,
+    montos (renta, comida, total, pagado, saldo, garantia), metodo, folio, cambio y recienCreado. %>
+<%- include('partials/head', { titulo: 'Evento apartado' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Evento apartado' }) %>
+<% const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1) %>
+<% const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+   const metodos = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' } %>
+
+<div class="card shadow-sm p-4 mx-auto contenedor-md">
+  <% if (recienCreado) { %>
+    <div class="text-center mb-3">
+      <i class="bi bi-check-circle-fill text-success display-4"></i>
+      <h4 class="mt-2 mb-0">Salón apartado</h4>
+      <% if (metodo === 'efectivo' && cambio > 0) { %>
+        <p class="mb-0 mt-2">Entrega de cambio: <strong><%= dinero(cambio) %></strong></p>
+      <% } %>
+    </div>
+  <% } else { %>
+    <h4 class="mb-3">Evento #<%= String(evento.id).padStart(6, '0') %></h4>
+  <% } %>
+
+  <table class="table table-sm mb-3">
+    <tr><th class="w-50">Folio</th><td>#<%= String(evento.id).padStart(6, '0') %></td></tr>
+    <tr><th>Salón</th><td><%= evento.salon %> (<%= evento.capacity %> personas)</td></tr>
+    <tr><th>Fecha</th><td><%= mayus(fechaTexto) %> · de 10:00 am a 10:00 pm</td></tr>
+    <tr><th>Responsable</th><td><%= evento.responsable %> · <%= evento.telefono %></td></tr>
+    <tr><th>Domicilio</th><td><%= evento.domicilio %></td></tr>
+    <tr><th>Brincolines</th>
+        <td><% evento.brincolines.forEach((b, i) => { %><%= i > 0 ? ', ' : '' %><%= b.name %><% }) %></td></tr>
+    <tr><th>Renta del salón</th><td><%= dinero(montos.renta) %></td></tr>
+    <% if (evento.partidas.length > 0) { %>
+      <tr><th>Alimentos</th>
+          <td>
+            <% evento.partidas.forEach(a => { %><div><%= a.quantity %> × <%= a.name %></div><% }) %>
+            <% if (evento.entrega) { %><div class="small text-muted">Entrega a las <%= evento.entrega %></div><% } %>
+            <div class="fw-semibold"><%= dinero(montos.comida) %></div>
+          </td></tr>
+    <% } %>
+    <tr class="fw-bold"><th>Total del evento</th><td><%= dinero(montos.total) %></td></tr>
+    <tr><th>Pagado</th><td><%= dinero(montos.pagado) %></td></tr>
+    <tr class="<%= montos.saldo > 0 ? 'table-warning fw-bold' : '' %>">
+      <th>Saldo pendiente</th>
+      <td><%= dinero(montos.saldo) %>
+        <% if (limiteSaldo) { %><div class="small fw-normal">A pagar a más tardar el <%= limiteSaldo %></div><% } %>
+      </td></tr>
+    <tr><th>Garantía cobrada</th><td><%= dinero(montos.garantia) %></td></tr>
+    <tr><th>Forma de pago</th><td><%= metodos[metodo] || '' %><%= folio ? ' · folio ' + folio : '' %></td></tr>
+  </table>
+
+  <div class="d-grid gap-2">
+    <a href="/caja/espacios/eventos/<%= evento.id %>/contrato.pdf" target="_blank" rel="noopener" class="btn btn-primary">
+      <i class="bi bi-file-earmark-pdf"></i> Contrato del evento (PDF)
+    </a>
+    <a href="/caja/espacios?fecha=<%= evento.fecha %>" class="btn btn-outline-secondary">Volver a la disponibilidad</a>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+</body>
+</html>

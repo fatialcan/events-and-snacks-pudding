@@ -146,6 +146,7 @@ CREATE TABLE spaces (
   price              DECIMAL(10,2) NOT NULL,
   included_bouncers  TINYINT UNSIGNED NOT NULL,          -- chico/mediano 1, grande 2
   furniture          VARCHAR(255) NOT NULL,              -- mesas, sillas, manteles, bocina
+  image              VARCHAR(255) NULL,                  -- nombre del archivo de la foto (opcional)
   active             TINYINT(1) NOT NULL DEFAULT 1,
   CONSTRAINT chk_spaces_price CHECK (price >= 0)
 );
@@ -155,9 +156,7 @@ CREATE TABLE events (
   id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   space_id        TINYINT UNSIGNED NOT NULL,
   customer_id     INT UNSIGNED NOT NULL,            -- responsable del evento
-  event_date      DATE NOT NULL,
-  start_time      TIME NOT NULL,
-  end_time        TIME NOT NULL,
+  event_date      DATE NOT NULL,                    -- horario fijo del evento: de 10:00 am a 10:00 pm de este mismo dia
   space_price     DECIMAL(10,2) NOT NULL,           -- precio del salon al apartar (historico)
   deposit_amount  DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
   status          ENUM('apartado','en_curso','finalizado') NOT NULL DEFAULT 'apartado',
@@ -171,8 +170,7 @@ CREATE TABLE events (
   UNIQUE KEY uq_events_space_date (space_id, event_date),
   CONSTRAINT fk_events_space    FOREIGN KEY (space_id)    REFERENCES spaces(id),
   CONSTRAINT fk_events_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
-  CONSTRAINT fk_events_user     FOREIGN KEY (created_by)  REFERENCES users(id),
-  CONSTRAINT chk_events_time    CHECK (end_time > start_time)
+  CONSTRAINT fk_events_user     FOREIGN KEY (created_by)  REFERENCES users(id)
 );
 
 -- Inventario de brincolines                               

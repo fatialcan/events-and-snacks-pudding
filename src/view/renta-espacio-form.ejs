@@ -1,0 +1,457 @@
+<%# Apartar un salon (HU-27 y HU-28).
+    El controlador (rentaEspaciosController.mostrarApartar / apartar) manda:
+      salon        -> el salon elegido en la disponibilidad
+      datos        -> lo capturado (fecha, nombre, telefono, domicilio, brincolines, alimentos, hora, cantidades, pago, metodo, recibido, folio)
+      categorias   -> menu agrupado por categoria [{ nombre, platillos: [{ id, name, precio }] }], con el precio de hoy
+      horario      -> { inicio, fin } del evento (hora de entrega de alimentos permitida)
+      errores      -> lista de mensajes (vacia si todo va bien)
+      libres       -> brincolines que se pueden elegir ESE dia
+      fechaTexto   -> la fecha del evento en letras
+      soloCompleto -> true si faltan pocos dias y NO se permite el 50%
+      dias         -> dias que faltan para el evento
+      montos       -> renta, comida, total, anticipo (50%) y garantia, en pesos (los calcula el servidor) %>
+<%- include('partials/head', { titulo: 'Apartar salón' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Apartar salón' }) %>
+<% const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1) %>
+<% const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n) %>
+
+<div class="row g-3 mx-auto" style="max-width: 1000px;">
+
+  <%# ---------- EL SALON ELEGIDO ---------- %>
+  <div class="col-md-4">
+    <div class="brincolin-card">
+      <div class="brincolin-card__foto">
+        <% if (salon.image) { %>
+          <img src="/uploads/salones/<%= salon.image %>" alt="Foto de <%= salon.name %>">
+        <% } else { %>
+          <i class="bi bi-house-heart-fill"></i>
+        <% } %>
+      </div>
+      <div class="brincolin-card__cuerpo">
+        <h6 class="brincolin-card__nombre"><%= salon.name %></h6>
+        <div class="brincolin-card__precio">$<%= Number(salon.price).toLocaleString('es-MX', { minimumFractionDigits: 2 }) %> MXN <small>/ evento</small></div>
+        <ul class="brincolin-card__datos">
+          <li><i class="bi bi-calendar-event"></i> <%= mayus(fechaTexto) %></li>
+          <li><i class="bi bi-clock"></i> De 10:00 am a 10:00 pm</li>
+          <li><i class="bi bi-people-fill"></i> <%= salon.capacity %> personas</li>
+          <li><i class="bi bi-balloon-fill"></i> <%= salon.included_bouncers %> <%= salon.included_bouncers === 1 ? 'brincolín' : 'brincolines' %> incluido<%= salon.included_bouncers === 1 ? '' : 's' %></li>
+          <li><i class="bi bi-tablet-landscape"></i> <%= salon.furniture %></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <%# ---------- FORMULARIO ---------- %>
+  <div class="col-md-8">
+    <div class="card shadow-sm p-4">
+      <% if (errores.length > 0) { %>
+        <div class="alert alert-danger">
+          <ul class="mb-0"><% errores.forEach(e => { %><li><%= e %></li><% }) %></ul>
+        </div>
+      <% } %>
+
+      <form method="POST" action="/caja/espacios/<%= salon.id %>/apartar" id="form-apartado" novalidate>
+        <%# La fecha no se edita aqui: se eligio en la disponibilidad. El servidor la vuelve a validar. %>
+        <input type="hidden" name="fecha" value="<%= datos.fecha %>">
+
+        <h6><i class="bi bi-person"></i> Responsable del evento</h6>
+        <p class="text-muted small mb-2">Debe estar presente cuando se entregue y se reciba el salón.</p>
+        <div class="row g-3 mb-3">
+          <div class="col-md-7">
+            <label for="nombre" class="form-label">Nombre</label>
+            <input type="text" class="form-control" id="nombre" name="nombre" maxlength="100" required value="<%= datos.nombre %>">
+          </div>
+          <div class="col-md-5">
+            <label for="telefono" class="form-label">Teléfono (10 dígitos)</label>
+            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="20" required value="<%= datos.telefono %>">
+          </div>
+          <div class="col-md-8">
+            <label for="calle" class="form-label">Calle</label>
+            <input type="text" class="form-control" id="calle" name="calle" maxlength="60" required value="<%= datos.calle %>">
+          </div>
+          <div class="col-md-4">
+            <label for="numero" class="form-label">Número</label>
+            <input type="text" class="form-control" id="numero" name="numero" maxlength="10" required
+                   placeholder="Ej. 123 o S/N" value="<%= datos.numero %>">
+          </div>
+          <div class="col-md-6">
+            <label for="colonia" class="form-label">Colonia</label>
+            <input type="text" class="form-control" id="colonia" name="colonia" maxlength="50" required value="<%= datos.colonia %>">
+          </div>
+          <div class="col-md-6">
+            <label for="ciudad" class="form-label">Ciudad o municipio</label>
+            <input type="text" class="form-control" id="ciudad" name="ciudad" maxlength="40" required value="<%= datos.ciudad %>">
+          </div>
+          <div class="col-md-4">
+            <label for="cp" class="form-label">Código postal</label>
+            <input type="text" inputmode="numeric" class="form-control" id="cp" name="cp" maxlength="5" required
+                   placeholder="5 dígitos" value="<%= datos.cp %>">
+          </div>
+          <div class="col-md-8">
+            <label for="referencias" class="form-label">Referencias <span class="text-muted small">(opcional)</span></label>
+            <input type="text" class="form-control" id="referencias" name="referencias" maxlength="60" value="<%= datos.referencias %>">
+          </div>
+        </div>
+
+        <%# ---------- BRINCOLINES INCLUIDOS (HU-28) ---------- %>
+        <h6 class="mt-4"><i class="bi bi-balloon"></i> Brincolines incluidos</h6>
+        <p class="text-muted small mb-2">
+          Este salón incluye <strong><%= salon.included_bouncers %></strong>. Elígelos de los disponibles ese día;
+          quedarán apartados para este evento.
+        </p>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-brincolines">
+            <i class="bi bi-balloon-heart"></i> Elegir brincolines
+          </button>
+          <span class="small text-muted">Elegidos: <strong id="contador">0</strong> de <%= salon.included_bouncers %></span>
+          <div id="resumen-brincolines" class="d-flex flex-wrap gap-2"></div>
+        </div>
+
+        <%# ---------- ALIMENTOS (HU-29) ---------- %>
+        <h6 class="mt-4"><i class="bi bi-cup-hot"></i> Alimentos del evento</h6>
+        <p class="text-muted small mb-2">Opcional. Solo se piden al apartar, con una sola hora de entrega. Se pagan junto con el salón.</p>
+        <div class="mb-3">
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="alimentos" id="alimentos-no" value="no" <%= datos.alimentos !== 'si' ? 'checked' : '' %>>
+            <label class="form-check-label" for="alimentos-no">Sin alimentos</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="alimentos" id="alimentos-si" value="si" <%= datos.alimentos === 'si' ? 'checked' : '' %>>
+            <label class="form-check-label" for="alimentos-si">Con alimentos</label>
+          </div>
+        </div>
+
+        <div id="bloque-alimentos" hidden>
+          <div class="row g-3 mb-3">
+            <div class="col-md-5">
+              <label for="hora" class="form-label">Hora de entrega</label>
+              <input type="time" class="form-control" id="hora" name="hora" min="<%= horario.inicio %>" max="<%= horario.fin %>" value="<%= datos.hora %>">
+              <div class="form-text">Entre las 10:00 am y las 10:00 pm.</div>
+            </div>
+          </div>
+          <% if (categorias.length === 0) { %>
+            <div class="alert alert-warning">No hay platillos disponibles en el menú.</div>
+          <% } else { %>
+            <button type="button" class="btn btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#modal-alimentos">
+              <i class="bi bi-cup-hot"></i> <span id="texto-boton-alimentos">Elegir platillos</span>
+            </button>
+          <% } %>
+          <ul class="list-group mb-2" id="resumen-alimentos"></ul>
+          <div class="text-end mb-3">Total de alimentos: <strong id="total-alimentos">$0.00</strong></div>
+        </div>
+
+        <%# ---------- PAGO (HU-27) ---------- %>
+        <h6 class="mt-4"><i class="bi bi-cash-coin"></i> Pago</h6>
+
+        <div class="mb-3">
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="pago" id="pago-anticipo" value="anticipo"
+                   <%= soloCompleto ? 'disabled' : (datos.pago === 'anticipo' ? 'checked' : '') %>>
+            <label class="form-check-label" for="pago-anticipo">
+              Apartar con el 50% <span class="text-muted" id="txt-anticipo">(<%= dinero(montos.anticipo) %>)</span>
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="pago" id="pago-completo" value="completo"
+                   <%= (soloCompleto || datos.pago === 'completo') ? 'checked' : '' %>>
+            <label class="form-check-label" for="pago-completo">
+              Pagar completo <span class="text-muted" id="txt-total">(<%= dinero(montos.total) %>)</span>
+            </label>
+          </div>
+          <% if (soloCompleto) { %>
+            <div class="form-text text-danger">
+              Falta<%= dias === 1 ? '' : 'n' %> <%= dias %> día<%= dias === 1 ? '' : 's' %> para el evento: debe pagarse completo.
+            </div>
+          <% } else { %>
+            <div class="form-text">El saldo se paga a más tardar el día anterior al evento.</div>
+          <% } %>
+        </div>
+
+        <table class="table table-sm mb-3">
+          <tr><td>Renta del salón</td><td class="text-end"><%= dinero(montos.renta) %></td></tr>
+          <tr id="fila-alimentos" hidden><td>Alimentos</td><td class="text-end" id="monto-alimentos">$0.00</td></tr>
+          <tr><td id="etiqueta-pago">Pago del evento</td><td class="text-end" id="monto-pago">$0.00</td></tr>
+          <tr><td>Cuota de garantía <small class="text-muted">(se devuelve si el salón se entrega limpio y sin daños)</small></td>
+              <td class="text-end"><%= dinero(montos.garantia) %></td></tr>
+          <tr class="fw-bold"><td>Total a cobrar ahora</td><td class="text-end" id="monto-total">$0.00</td></tr>
+        </table>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label for="metodo" class="form-label">Forma de pago</label>
+            <select class="form-select" id="metodo" name="metodo">
+              <option value="efectivo" <%= datos.metodo === 'efectivo' ? 'selected' : '' %>>Efectivo</option>
+              <option value="tarjeta" <%= datos.metodo === 'tarjeta' ? 'selected' : '' %>>Tarjeta</option>
+              <option value="transferencia" <%= datos.metodo === 'transferencia' ? 'selected' : '' %>>Transferencia</option>
+            </select>
+          </div>
+          <div class="col-md-4" id="grupo-recibido">
+            <label for="recibido" class="form-label">Efectivo recibido</label>
+            <div class="input-group">
+              <span class="input-group-text">$</span>
+              <input type="text" inputmode="decimal" class="form-control" id="recibido" name="recibido" placeholder="0.00" value="<%= datos.recibido %>">
+            </div>
+            <div class="form-text">Cambio: <strong id="cambio">$0.00</strong></div>
+          </div>
+          <div class="col-md-8" id="grupo-folio" hidden>
+            <label for="folio" class="form-label">Folio del pago</label>
+            <input type="text" class="form-control" id="folio" name="folio" maxlength="50" value="<%= datos.folio %>">
+          </div>
+        </div>
+
+        <div class="d-flex gap-2 justify-content-end">
+          <a href="/caja/espacios?fecha=<%= datos.fecha %>" class="btn btn-outline-secondary">Cancelar</a>
+          <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Apartar salón</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+
+<style>
+  /* Tarjetas simples del modal de brincolines: sin bordes redondeados, solo foto y nombre */
+  .brinc-opcion { cursor: pointer; background: #fff; border-radius: 0; }
+  .brinc-opcion img { border-radius: 0; }
+  .brinc-opcion:has(input:checked) { outline: 3px solid var(--c-caramelo); outline-offset: -3px; }
+</style>
+<%# ---------- MODAL: BRINCOLINES DISPONIBLES ---------- %>
+<div class="modal fade" id="modal-brincolines" tabindex="-1" aria-labelledby="titulo-modal-brincolines" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="titulo-modal-brincolines"><i class="bi bi-balloon"></i> Brincolines disponibles</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small">
+          Elige <strong><%= salon.included_bouncers %></strong> para el <%= fechaTexto %>.
+          Elegidos: <strong id="contador-modal">0</strong> de <%= salon.included_bouncers %>
+        </p>
+        <% if (libres.length === 0) { %>
+          <div class="alert alert-warning mb-0">No hay brincolines disponibles ese día.</div>
+        <% } %>
+        <div class="row g-2">
+          <% libres.forEach(b => { %>
+            <div class="col-6 col-md-4">
+              <label class="brinc-opcion d-block h-100">
+                <div class="ratio ratio-4x3 d-flex align-items-center justify-content-center"
+                     style="background: var(--c-amarillo-suave);">
+                  <% if (b.image) { %>
+                    <img src="/uploads/brincolines/<%= b.image %>" alt="Foto de <%= b.name %>" class="object-fit-cover" loading="lazy">
+                  <% } else { %>
+                    <i class="bi bi-balloon-fill fs-1 text-center pt-3" style="color: var(--c-caramelo);"></i>
+                  <% } %>
+                </div>
+                <div class="form-check mt-2 mb-1">
+                  <input class="form-check-input check-brincolin" type="checkbox" name="brincolines" form="form-apartado"
+                         value="<%= b.id %>" data-nombre="<%= b.name %>"
+                         <%= datos.brincolines.includes(String(b.id)) ? 'checked' : '' %>>
+                  <span class="form-check-label fw-semibold"><%= b.name %></span>
+                </div>
+              </label>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-success" data-bs-dismiss="modal"><i class="bi bi-check2"></i> Listo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%# ---------- MODAL: PLATILLOS DEL MENU ---------- %>
+<div class="modal fade" id="modal-alimentos" tabindex="-1" aria-labelledby="titulo-modal-alimentos" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="titulo-modal-alimentos"><i class="bi bi-cup-hot"></i> Menú para el evento</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="search" class="form-control mb-3" id="buscar-platillo" placeholder="Buscar platillo..." autocomplete="off">
+        <% categorias.forEach(cat => { %>
+          <div class="grupo-categoria mb-2">
+            <div class="fw-semibold titulo-categoria"><%= cat.nombre %></div>
+            <% cat.platillos.forEach(p => { %>
+              <div class="d-flex align-items-center gap-2 py-1 border-bottom fila-platillo" data-busqueda="<%= (p.name + ' ' + cat.nombre).toLowerCase() %>">
+                <span class="flex-grow-1"><%= p.name %> <span class="text-muted small"><%= dinero(p.precio) %></span></span>
+                <input type="number" class="form-control form-control-sm cantidad-platillo" style="width: 80px;" form="form-apartado"
+                       name="cantidad_<%= p.id %>" min="0" max="999" step="1" placeholder="0"
+                       data-centavos="<%= Math.round(p.precio * 100) %>" data-nombre="<%= p.name %>"
+                       value="<%= datos.cantidades[String(p.id)] || '' %>">
+              </div>
+            <% }) %>
+          </div>
+        <% }) %>
+        <p class="text-muted text-center d-none mb-0" id="sin-resultados">Ningún platillo coincide con la búsqueda.</p>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <span>Total: <strong id="total-modal">$0.00</strong></span>
+        <button type="button" class="btn btn-success" data-bs-dismiss="modal"><i class="bi bi-check2"></i> Listo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  // Solo la renta y la garantia vienen del servidor (en pesos); lo demas se calcula aqui en centavos
+  const RENTA = Math.round(<%- JSON.stringify(montos.renta) %> * 100)
+  const GARANTIA = Math.round(<%- JSON.stringify(montos.garantia) %> * 100)
+  const HORA_INICIO = <%- JSON.stringify(horario.inicio) %>
+  const HORA_FIN = <%- JSON.stringify(horario.fin) %>
+  const INCLUIDOS = <%- JSON.stringify(salon.included_bouncers) %>
+  const form = document.getElementById('form-apartado')
+  const dinero = (centavos) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(centavos / 100)
+  const cantidades = Array.from(document.querySelectorAll('.cantidad-platillo'))
+  const conAlimentos = () => form.alimentos.value === 'si'
+  const checks = Array.from(document.querySelectorAll('.check-brincolin'))
+
+  // Brincolines: solo se pueden marcar tantos como incluye el salon. La lista vive en un modal;
+  // aqui afuera se muestran como etiquetas lo que ya se eligio.
+  function contarBrincolines() {
+    const marcados = checks.filter(c => c.checked)
+    document.getElementById('contador').textContent = marcados.length
+    document.getElementById('contador-modal').textContent = marcados.length
+    const resumen = document.getElementById('resumen-brincolines')
+    resumen.innerHTML = ''
+    marcados.forEach(c => {
+      const etiqueta = document.createElement('span')
+      etiqueta.className = 'badge text-bg-warning fs-6 fw-normal'
+      etiqueta.textContent = c.dataset.nombre // textContent: nunca se interpreta como HTML
+      resumen.appendChild(etiqueta)
+    })
+    return marcados.length
+  }
+  checks.forEach(c => c.addEventListener('change', () => {
+    if (contarBrincolines() > INCLUIDOS) {
+      c.checked = false
+      contarBrincolines()
+      Swal.fire({ icon: 'info', title: 'Ya elegiste ' + INCLUIDOS, text: 'Este salón incluye ' + INCLUIDOS + ' brincolín(es). Desmarca uno para elegir otro.', target: document.getElementById('modal-brincolines') })
+    }
+  }))
+  contarBrincolines()
+
+  // Alimentos: buscador dentro del modal
+  document.getElementById('buscar-platillo')?.addEventListener('input', (e) => {
+    const texto = e.target.value.trim().toLowerCase()
+    let visibles = 0
+    document.querySelectorAll('.fila-platillo').forEach(f => {
+      const coincide = f.dataset.busqueda.includes(texto)
+      f.classList.toggle('d-none', !coincide)
+      if (coincide) visibles++
+    })
+    document.querySelectorAll('.grupo-categoria').forEach(g => {
+      g.classList.toggle('d-none', g.querySelectorAll('.fila-platillo:not(.d-none)').length === 0)
+    })
+    document.getElementById('sin-resultados').classList.toggle('d-none', visibles > 0)
+  })
+
+  // Lista de lo elegido, fuera del modal (nombre y cantidad, con su importe)
+  function pintarResumenAlimentos() {
+    const lista = document.getElementById('resumen-alimentos')
+    lista.innerHTML = ''
+    let hay = false
+    cantidades.forEach(i => {
+      const n = parseInt(i.value, 10)
+      if (!(n > 0)) return
+      hay = true
+      const li = document.createElement('li')
+      li.className = 'list-group-item d-flex justify-content-between py-1'
+      const nombre = document.createElement('span')
+      nombre.textContent = n + ' × ' + i.dataset.nombre
+      const importe = document.createElement('span')
+      importe.textContent = dinero(n * Number(i.dataset.centavos))
+      li.append(nombre, importe)
+      lista.appendChild(li)
+    })
+    const boton = document.getElementById('texto-boton-alimentos')
+    if (boton) boton.textContent = hay ? 'Editar platillos' : 'Elegir platillos'
+  }
+
+  // Montos en centavos (igual que el servidor: el 50% se redondea hacia arriba). El servidor
+  // vuelve a calcular todo con los precios de la BD al guardar.
+  function montosActuales() {
+    const comida = conAlimentos()
+      ? cantidades.reduce((s, i) => s + (parseInt(i.value, 10) > 0 ? parseInt(i.value, 10) * Number(i.dataset.centavos) : 0), 0)
+      : 0
+    const total = RENTA + comida
+    return { comida, total, anticipo: Math.ceil(total / 2) }
+  }
+  function totalAhora() {
+    const m = montosActuales()
+    return (form.pago.value === 'completo' ? m.total : m.anticipo) + GARANTIA
+  }
+  function actualizarPago() {
+    const m = montosActuales()
+    const completo = form.pago.value === 'completo'
+    document.getElementById('bloque-alimentos').hidden = !conAlimentos()
+    document.getElementById('fila-alimentos').hidden = !conAlimentos()
+    document.getElementById('total-alimentos').textContent = dinero(m.comida)
+    const totalModal = document.getElementById('total-modal')
+    if (totalModal) totalModal.textContent = dinero(m.comida)
+    pintarResumenAlimentos()
+    document.getElementById('monto-alimentos').textContent = dinero(m.comida)
+    document.getElementById('txt-anticipo').textContent = '(' + dinero(m.anticipo) + ')'
+    document.getElementById('txt-total').textContent = '(' + dinero(m.total) + ')'
+    document.getElementById('etiqueta-pago').textContent = completo ? 'Pago completo del evento' : 'Anticipo (50%)'
+    document.getElementById('monto-pago').textContent = dinero(completo ? m.total : m.anticipo)
+    document.getElementById('monto-total').textContent = dinero(totalAhora())
+
+    // Efectivo pide "recibido" y calcula el cambio; tarjeta/transferencia piden el folio
+    const efectivo = form.metodo.value === 'efectivo'
+    document.getElementById('grupo-recibido').hidden = !efectivo
+    document.getElementById('grupo-folio').hidden = efectivo
+    const recibido = parseFloat(form.recibido.value)
+    const recibidoCent = Number.isFinite(recibido) ? Math.round(recibido * 100) : 0
+    document.getElementById('cambio').textContent = dinero(recibidoCent > totalAhora() ? recibidoCent - totalAhora() : 0)
+  }
+  document.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener('change', actualizarPago))
+  document.querySelectorAll('input[name="alimentos"]').forEach(r => r.addEventListener('change', actualizarPago))
+  cantidades.forEach(i => i.addEventListener('input', actualizarPago))
+  // Enter dentro del modal de platillos no debe enviar el formulario
+  cantidades.forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault() }))
+  form.metodo.addEventListener('change', actualizarPago)
+  form.recibido.addEventListener('input', actualizarPago)
+  actualizarPago()
+
+  // Validacion rapida en el navegador (el servidor vuelve a validar todo) y confirmacion
+  form.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const faltas = []
+    if (!form.nombre.value.trim()) faltas.push('Escribe el nombre del responsable.')
+    if (!/^\d{10}$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('El teléfono debe tener 10 dígitos.')
+    if (!form.calle.value.trim()) faltas.push('Escribe la calle.')
+    if (!form.numero.value.trim()) faltas.push('Escribe el número del domicilio (o S/N).')
+    if (!form.colonia.value.trim()) faltas.push('Escribe la colonia.')
+    if (!form.ciudad.value.trim()) faltas.push('Escribe la ciudad o municipio.')
+    if (!/^\d{5}$/.test(form.cp.value.trim())) faltas.push('El código postal debe tener 5 dígitos.')
+    if (contarBrincolines() !== INCLUIDOS) faltas.push('Elige ' + INCLUIDOS + ' brincolín(es).')
+    if (conAlimentos()) {
+      if (!form.hora.value || form.hora.value < HORA_INICIO || form.hora.value > HORA_FIN) faltas.push('Captura la hora de entrega de los alimentos (entre 10:00 am y 10:00 pm).')
+      if (montosActuales().comida === 0) faltas.push('Elige al menos un platillo, o marca "Sin alimentos".')
+    }
+    if (form.metodo.value === 'efectivo') {
+      if (!(Math.round(parseFloat(form.recibido.value) * 100) >= totalAhora())) faltas.push('El efectivo recibido no cubre el total.')
+    } else if (!form.folio.value.trim()) {
+      faltas.push('Captura el folio del pago.')
+    }
+    if (faltas.length > 0) {
+      Swal.fire({ icon: 'warning', title: 'Revisa los datos', html: faltas.map(f => '• ' + f).join('<br>') })
+      return
+    }
+    Swal.fire({
+      icon: 'question',
+      title: '¿Apartar el salón?',
+      html: 'Se cobrarán <strong>' + dinero(totalAhora()) + '</strong> (pago del evento + garantía).<br>Los salones y los alimentos no se cancelan.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, apartar',
+      cancelButtonText: 'Volver'
+    }).then((r) => { if (r.isConfirmed) form.submit() })
+  })
+</script>
+</body>
+</html>

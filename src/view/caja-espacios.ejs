@@ -1,0 +1,122 @@
+<%# Disponibilidad de salones por fecha (HU-26), pantalla del cajero.
+    El controlador (rentaEspaciosController.agenda) manda: fecha, fechaTexto, esHoy, ver,
+    puedeVerTodos, anterior, siguiente, resumen y salones (cada uno con su estado en ESA fecha). %>
+<%- include('partials/head', { titulo: 'Salón de eventos' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Salón de eventos' }) %>
+
+<%# ---------- ELEGIR LA FECHA ---------- %>
+<div class="card shadow-sm p-3 mb-3">
+  <div class="d-flex flex-wrap align-items-end gap-3">
+
+    <div class="btn-group" role="group" aria-label="Cambiar de día">
+      <a href="/caja/espacios?fecha=<%= anterior %>&ver=<%= ver %>" class="btn btn-outline-secondary" title="Día anterior">
+        <i class="bi bi-chevron-left"></i>
+      </a>
+      <a href="/caja/espacios?ver=<%= ver %>" class="btn btn-outline-secondary <%= esHoy ? 'active' : '' %>">Hoy</a>
+      <a href="/caja/espacios?fecha=<%= siguiente %>&ver=<%= ver %>" class="btn btn-outline-secondary" title="Día siguiente">
+        <i class="bi bi-chevron-right"></i>
+      </a>
+    </div>
+
+    <%# Al cambiar la fecha o el filtro, el formulario se envia solo (GET) %>
+    <form method="GET" action="/caja/espacios" id="form-agenda" class="d-flex flex-wrap gap-3 align-items-end">
+      <div>
+        <label for="fecha" class="form-label small mb-1">Fecha del evento</label>
+        <input type="date" class="form-control" id="fecha" name="fecha" value="<%= fecha %>" required>
+      </div>
+      <% if (puedeVerTodos) { %>
+        <div>
+          <label for="ver" class="form-label small mb-1">Mostrar</label>
+          <select class="form-select" id="ver" name="ver">
+            <option value="libres" <%= ver === 'libres' ? 'selected' : '' %>>Solo libres</option>
+            <option value="todos" <%= ver === 'todos' ? 'selected' : '' %>>Todos</option>
+          </select>
+        </div>
+      <% } %>
+    </form>
+
+    <div class="ms-auto text-end">
+      <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
+      <small class="text-muted d-block"><%= resumen.libres %> libre(s) de <%= resumen.total %> salón(es)</small>
+      <small class="text-muted"><i class="bi bi-balloon-fill"></i> <%= resumen.brincolinesLibres %> brincolín(es) libre(s) ese día</small>
+    </div>
+  </div>
+</div>
+
+<% if (salones.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted">
+    <i class="bi bi-house-heart display-6"></i>
+    <p class="mt-2 mb-0">
+      <% if (resumen.total === 0) { %>
+        Todavía no hay salones activos. El administrador los da de alta en Salones.
+      <% } else { %>
+        No hay salones libres para esta fecha.<% if (puedeVerTodos) { %> Cambia a "Todos" para ver quién los tiene.<% } %>
+      <% } %>
+    </p>
+  </div>
+<% } %>
+
+<div class="brincolin-grid">
+  <% salones.forEach(s => { %>
+    <div>
+      <div class="brincolin-card <%= s.estado === 'libre' ? '' : 'brincolin-card--baja' %>">
+
+        <div class="brincolin-card__foto">
+          <% if (s.image) { %>
+            <img src="/uploads/salones/<%= s.image %>" alt="Foto de <%= s.name %>" loading="lazy">
+          <% } else { %>
+            <i class="bi bi-house-heart-fill"></i>
+          <% } %>
+          <% if (s.estado === 'libre') { %>
+            <span class="brincolin-card__insignia badge text-bg-success">Libre</span>
+          <% } else if (s.estado === 'ocupado') { %>
+            <span class="brincolin-card__insignia badge text-bg-danger">Ocupado</span>
+          <% } else if (s.estado === 'pasada') { %>
+            <span class="brincolin-card__insignia badge text-bg-secondary">Fecha pasada</span>
+          <% } else { %>
+            <span class="brincolin-card__insignia badge text-bg-warning">No disponible</span>
+          <% } %>
+        </div>
+
+        <div class="brincolin-card__cuerpo">
+          <h6 class="brincolin-card__nombre"><%= s.name %></h6>
+          <div class="brincolin-card__precio">
+            $<%= Number(s.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> MXN <small>/ evento</small>
+          </div>
+
+          <% if (s.detalle && s.estado !== 'pasada') { %>
+            <div class="small fw-semibold mb-2"><%= s.detalle %></div>
+          <% } %>
+
+          <ul class="brincolin-card__datos">
+            <li><i class="bi bi-people-fill"></i> <%= s.capacity %> personas</li>
+            <li><i class="bi bi-balloon-fill"></i> <%= s.included_bouncers %> <%= s.included_bouncers === 1 ? 'brincolín' : 'brincolines' %> incluido<%= s.included_bouncers === 1 ? '' : 's' %></li>
+            <li><i class="bi bi-tablet-landscape"></i> <%= s.furniture %></li>
+          </ul>
+
+          <% if (s.estado === 'libre') { %>
+            <a href="/caja/espacios/<%= s.id %>/apartar?fecha=<%= fecha %>" class="btn btn-success btn-sm w-100 mt-2">
+              <i class="bi bi-calendar-plus"></i> Apartar para esta fecha
+            </a>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script src="/js/visor-foto.js"></script>
+<script>
+  // Cambiar la fecha o el filtro recarga la disponibilidad sin pulsar un boton
+  const formAgenda = document.getElementById('form-agenda')
+  formAgenda.querySelectorAll('input, select').forEach(campo => {
+    campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
+  })
+
+  <% if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 <%# Registrar la renta de un brincolin (HU-21).
     El controlador (rentaBrincolinesController.mostrarRentar / rentar) manda:
       brincolin -> el brincolin elegido en la agenda
-      datos     -> lo capturado (fecha, nombre, telefono, calle, numero, colonia, cp, referencias, metodo, recibido, folio)
+      datos     -> lo capturado (fecha, nombre, telefono, calle, numero, colonia, ciudad, cp, referencias, metodo, recibido, folio)
       errores   -> lista de mensajes (vacia si todo va bien)
       hoy       -> fecha de hoy (minimo del calendario)
       montos    -> renta, garantia y total, en pesos (el servidor los calcula, no el navegador) %>
@@ -69,25 +69,29 @@
         <div class="row g-3 mb-3">
           <div class="col-md-8">
             <label for="calle" class="form-label">Calle</label>
-            <input type="text" class="form-control" id="calle" name="calle" maxlength="70" required value="<%= datos.calle %>">
+            <input type="text" class="form-control" id="calle" name="calle" maxlength="60" required value="<%= datos.calle %>">
           </div>
           <div class="col-md-4">
             <label for="numero" class="form-label">Número</label>
             <input type="text" class="form-control" id="numero" name="numero" maxlength="10" required
                    placeholder="Ej. 123 o S/N" value="<%= datos.numero %>">
           </div>
-          <div class="col-md-8">
+          <div class="col-md-6">
             <label for="colonia" class="form-label">Colonia</label>
             <input type="text" class="form-control" id="colonia" name="colonia" maxlength="50" required value="<%= datos.colonia %>">
+          </div>
+          <div class="col-md-6">
+            <label for="ciudad" class="form-label">Ciudad o municipio</label>
+            <input type="text" class="form-control" id="ciudad" name="ciudad" maxlength="40" required value="<%= datos.ciudad %>">
           </div>
           <div class="col-md-4">
             <label for="cp" class="form-label">Código postal</label>
             <input type="text" inputmode="numeric" class="form-control" id="cp" name="cp" maxlength="5" required
                    placeholder="5 dígitos" value="<%= datos.cp %>">
           </div>
-          <div class="col-12">
+          <div class="col-md-8">
             <label for="referencias" class="form-label">Referencias <span class="text-muted small">(opcional)</span></label>
-            <input type="text" class="form-control" id="referencias" name="referencias" maxlength="80"
+            <input type="text" class="form-control" id="referencias" name="referencias" maxlength="60"
                    placeholder="Ej. casa azul, frente a la tienda" value="<%= datos.referencias %>">
           </div>
         </div>
@@ -160,6 +164,7 @@
     if (!form.calle.value.trim()) faltas.push('Escribe la calle.')
     if (!form.numero.value.trim()) faltas.push('Escribe el número del domicilio (o S/N).')
     if (!form.colonia.value.trim()) faltas.push('Escribe la colonia.')
+    if (!form.ciudad.value.trim()) faltas.push('Escribe la ciudad o municipio.')
     if (!/^\d{5}$/.test(form.cp.value.trim())) faltas.push('El código postal debe tener 5 dígitos.')
     if (form.metodo.value === 'efectivo') {
       if (!(parseFloat(form.recibido.value) >= TOTAL)) faltas.push('El efectivo recibido no cubre el total.')

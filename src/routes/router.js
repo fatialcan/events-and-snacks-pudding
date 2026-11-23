@@ -13,8 +13,12 @@ const corteController = require('../controllers/corteController')
 const { subirFoto } = require('../middlewares/uploadPlatillo')
 const brincolinesController = require('../controllers/brincolinesController')
 const rentaBrincolinesController = require('../controllers/rentaBrincolinesController')
+const espaciosController = require('../controllers/espaciosController')
+const rentaEspaciosController = require('../controllers/rentaEspaciosController')
 const { requireRole, requireArea } = require('../middlewares/authorization')
 const { subirFoto: subirFotoBrincolin } = require('../middlewares/uploadBrincolin')
+const { subirFoto: subirFotoSalon } = require('../middlewares/uploadSalon')
+const { requireCajaAbierta } = require('../middlewares/cajaAbierta')
 const movimientosController = require('../controllers/movimientosController')
 
 const { isAuthenticated } = authController
@@ -60,6 +64,15 @@ router.post('/brincolines/editar/:id', soloAdmin, subirFotoBrincolin, brincoline
 router.post('/brincolines/:id/desactivar', soloAdmin, brincolinesController.desactivar)
 router.post('/brincolines/:id/activar', soloAdmin, brincolinesController.activar)
 
+// Salones (HU-25): solo administrador
+router.get('/espacios', soloAdmin, espaciosController.listar)
+router.get('/espacios/agregar', soloAdmin, espaciosController.mostrarAgregar)
+router.post('/espacios/agregar', soloAdmin, subirFotoSalon, espaciosController.agregar)
+router.get('/espacios/editar/:id', soloAdmin, espaciosController.mostrarEditar)
+router.post('/espacios/editar/:id', soloAdmin, subirFotoSalon, espaciosController.actualizar)
+router.post('/espacios/:id/desactivar', soloAdmin, espaciosController.desactivar)
+router.post('/espacios/:id/activar', soloAdmin, espaciosController.activar)
+
 // Ofertas y platillos de temporada: solo administrador
 router.get('/ofertas', soloAdmin, ofertasController.listar)
 router.post('/ofertas/agregar', soloAdmin, ofertasController.agregar)
@@ -96,7 +109,7 @@ router.get('/movimientos', soloAdmin, movimientosController.mostrar)
 router.post('/movimientos', soloAdmin, movimientosController.registrar)
 
 const cajaComida = [isAuthenticated, requireArea('comida_rapida')]
-router.get('/caja/comida-rapida', cajaComida, comandasController.mostrar)
+router.get('/caja/comida-rapida', [...cajaComida, requireCajaAbierta], comandasController.mostrar)
 router.post('/caja/comida-rapida/cobrar', cajaComida, comandasController.cobrar)
 router.get('/comandas/:id/ticket.pdf', cajaComida, comandasController.ticket)
 
@@ -119,14 +132,23 @@ router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
 
 // Renta de un brincolin (HU-21) y contrato en PDF (HU-22)
 const cajaBrincolines = [isAuthenticated, requireArea('brincolines')]
-router.get('/caja/brincolines', cajaBrincolines, rentaBrincolinesController.agenda)
+// Las pantallas para OFRECER y RENTAR exigen caja abierta (igual que comida rapida).
+// Ver una renta ya hecha y su contrato no la exigen: son consultas.
+const cajaBrincolinesAbierta = [...cajaBrincolines, requireCajaAbierta]
+router.get('/caja/brincolines', cajaBrincolinesAbierta, rentaBrincolinesController.agenda)
 router.get('/caja/brincolines/rentas/:id', cajaBrincolines, rentaBrincolinesController.verRenta)
 router.get('/caja/brincolines/rentas/:id/contrato.pdf', cajaBrincolines, rentaBrincolinesController.contrato)
-router.get('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesController.mostrarRentar)
+router.get('/caja/brincolines/:id/rentar', cajaBrincolinesAbierta, rentaBrincolinesController.mostrarRentar)
 router.post('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesController.rentar)
 
-router.get('/caja/espacios', isAuthenticated, requireArea('espacios'),
-  modulo('Renta de espacios', 'bi-house-heart-fill', 5))
+// Disponibilidad de salones por fecha (HU-26) y, en los siguientes pasos, apartado y contrato
+const cajaEspacios = [isAuthenticated, requireArea('espacios')]
+const cajaEspaciosAbierta = [...cajaEspacios, requireCajaAbierta]
+router.get('/caja/espacios', cajaEspaciosAbierta, rentaEspaciosController.agenda)
+router.get('/caja/espacios/eventos/:id', cajaEspacios, rentaEspaciosController.verEvento)
+router.get('/caja/espacios/eventos/:id/contrato.pdf', cajaEspacios, rentaEspaciosController.contrato)
+router.get('/caja/espacios/:id/apartar', cajaEspaciosAbierta, rentaEspaciosController.mostrarApartar)
+router.post('/caja/espacios/:id/apartar', cajaEspacios, rentaEspaciosController.apartar)
 
 
 module.exports = router
