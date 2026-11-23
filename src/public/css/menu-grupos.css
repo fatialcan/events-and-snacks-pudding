@@ -1,0 +1,43 @@
+/* ==========================================================================
+   menu-grupos.css — grupos desplegables de la barra lateral
+   (Movimientos, Áreas, Operación, Catálogos, Administración)
+   Usa las mismas variables de color de base.css y se apoya en .sidebar-item de layout.css.
+   ========================================================================== */
+
+.menu-grupo { margin-top: .35rem; }
+
+/* Titulo del grupo: boton que abre y cierra la lista */
+.menu-grupo__titulo {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  width: 100%;
+  padding: .6rem .85rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: var(--c-marron);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.menu-grupo__titulo:hover { background: rgba(255, 255, 255, .6); }
+
+/* Flecha: apunta abajo si esta abierto y a un lado si esta cerrado */
+.menu-grupo__flecha {
+  margin-left: auto;
+  font-size: .8rem;
+  transition: transform .2s ease;
+}
+.menu-grupo__titulo.collapsed .menu-grupo__flecha { transform: rotate(-90deg); }
+
+/* Opciones del grupo, un poco hacia adentro */
+.menu-grupo__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: .1rem 0 .3rem .6rem;
+}
+.menu-grupo__lista .sidebar-item { padding: .55rem .85rem; font-size: .88rem; }

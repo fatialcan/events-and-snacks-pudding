@@ -34,28 +34,45 @@ function requireArea(area) {
 }
 
 // Menu lateral segun el usuario. Usa las MISMAS reglas que las rutas.
+// 'seccion' agrupa las opciones en el menu lateral del ADMINISTRADOR (grupos desplegables).
 // 'grupo: caja' marca las areas de cobro: la barra superior las muestra como pestañas
 // (con el texto corto de 'etiqueta') cuando el usuario esta dentro de /caja/...
 function construirMenu(user) {
+  // Secciones del menu lateral (se muestran como grupos desplegables, en este orden).
+  // Una opcion sin 'seccion' (Inicio) queda suelta arriba.
+  const MOVIMIENTOS = { id: 'movimientos', titulo: 'Movimientos', icono: 'bi-arrow-left-right' }
+  const AREAS = { id: 'areas', titulo: 'Áreas', icono: 'bi-shop' }
+  const OPERACION = { id: 'operacion', titulo: 'Operación', icono: 'bi-fire' }
+  const CATALOGOS = { id: 'catalogos', titulo: 'Catálogos', icono: 'bi-pencil-square' }
+  const ADMINISTRACION = { id: 'administracion', titulo: 'Administración', icono: 'bi-gear-fill' }
+
   const opciones = [
     { titulo: 'Inicio', icono: 'bi-house-door-fill', ruta: '/', visible: true },
-    { titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Entradas y salidas', icono: 'bi-arrow-left-right', ruta: '/movimientos', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Cortes de caja', icono: 'bi-receipt', ruta: '/cortes', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Mi caja', icono: 'bi-cash-stack', ruta: '/caja', exacta: true, visible: tieneRol(user, 'cajero', 'administrador') },
-    { titulo: 'Caja comida rápida', etiqueta: 'Comida rápida', grupo: 'caja', icono: 'bi-fork-knife', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
-    { titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
-    { titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') },
-    { titulo: 'Inventario de brincolines', icono: 'bi-box-seam-fill', ruta: '/brincolines', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Salones', icono: 'bi-house-heart-fill', ruta: '/espacios', visible: tieneRol(user, 'administrador') },
-    { titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
-    { titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
-    
+
+    { seccion: MOVIMIENTOS, titulo: 'Entradas y salidas', icono: 'bi-arrow-left-right', ruta: '/movimientos', visible: tieneRol(user, 'administrador') },
+    { seccion: MOVIMIENTOS, titulo: 'Cortes de caja', icono: 'bi-receipt', ruta: '/cortes', visible: tieneRol(user, 'administrador') },
+    { seccion: MOVIMIENTOS, titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
+
+    { seccion: AREAS, titulo: 'Mi caja', icono: 'bi-cash-stack', ruta: '/caja', exacta: true, visible: tieneRol(user, 'cajero', 'administrador') },
+    { seccion: AREAS, titulo: 'Caja comida rápida', etiqueta: 'Comida rápida', grupo: 'caja', icono: 'bi-fork-knife', ruta: '/caja/comida-rapida', visible: tieneArea(user, 'comida_rapida') },
+    { seccion: AREAS, titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
+    { seccion: AREAS, titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
+
+    { seccion: OPERACION, titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: OPERACION, titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') },
+
+    { seccion: CATALOGOS, titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
+    { seccion: CATALOGOS, titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
+    { seccion: CATALOGOS, titulo: 'Inventario de brincolines', icono: 'bi-box-seam-fill', ruta: '/brincolines', visible: tieneRol(user, 'administrador') },
+    { seccion: CATALOGOS, titulo: 'Salones', icono: 'bi-house-heart-fill', ruta: '/espacios', visible: tieneRol(user, 'administrador') },
+
+    { seccion: ADMINISTRACION, titulo: 'Usuarios', icono: 'bi-people-fill', ruta: '/usuarios', visible: tieneRol(user, 'administrador') }
   ]
-  return opciones.filter((o) => o.visible)
+  const visibles = opciones.filter((o) => o.visible)
+  // Los grupos desplegables son solo para el administrador (tiene muchas opciones). Los demas
+  // roles ven una lista corta y simple: sin 'seccion', la barra lateral las pinta sueltas.
+  if (user.role !== 'administrador') return visibles.map(({ seccion, ...opcion }) => opcion)
+  return visibles
 }
 
 // Exporta las funciones para que el router pueda usarlas

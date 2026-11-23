@@ -25,12 +25,45 @@
       <%- include('sidebar-categorias') %>
     <% } else { %>
       <div class="sidebar-seccion">Menú</div>
+      <%
+        // Opciones sueltas (Inicio) y grupos desplegables, en el orden en que vienen del servidor
+        const esActivo = (op) => (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta : rutaActual.startsWith(op.ruta)
+        const sueltas = menu.filter(op => !op.seccion)
+        const grupos = []
+        menu.filter(op => op.seccion).forEach(op => {
+          let g = grupos.find(x => x.id === op.seccion.id)
+          if (!g) { g = { ...op.seccion, opciones: [] }; grupos.push(g) }
+          g.opciones.push(op)
+        })
+      %>
       <nav class="sidebar-nav">
-        <% menu.forEach(op => {
-             const activo = (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta : rutaActual.startsWith(op.ruta) %>
-          <a href="<%= op.ruta %>" class="sidebar-item <%= activo ? 'active' : '' %>">
+        <% sueltas.forEach(op => { %>
+          <a href="<%= op.ruta %>" class="sidebar-item <%= esActivo(op) ? 'active' : '' %>">
             <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
           </a>
+        <% }) %>
+
+        <% grupos.forEach(g => {
+             // El grupo de la pagina actual se abre solo; los demas empiezan cerrados
+             const abierto = g.opciones.some(esActivo) %>
+          <div class="menu-grupo">
+            <button type="button" class="menu-grupo__titulo <%= abierto ? '' : 'collapsed' %>"
+                    data-bs-toggle="collapse" data-bs-target="#grupo-<%= g.id %>"
+                    aria-expanded="<%= abierto %>" aria-controls="grupo-<%= g.id %>">
+              <i class="bi <%= g.icono %> sidebar-item__icono"></i>
+              <span><%= g.titulo %></span>
+              <i class="bi bi-chevron-down menu-grupo__flecha"></i>
+            </button>
+            <div class="collapse <%= abierto ? 'show' : '' %>" id="grupo-<%= g.id %>">
+              <div class="menu-grupo__lista">
+                <% g.opciones.forEach(op => { %>
+                  <a href="<%= op.ruta %>" class="sidebar-item <%= esActivo(op) ? 'active' : '' %>">
+                    <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
+                  </a>
+                <% }) %>
+              </div>
+            </div>
+          </div>
         <% }) %>
       </nav>
     <% } %>
