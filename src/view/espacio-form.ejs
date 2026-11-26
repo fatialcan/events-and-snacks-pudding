@@ -32,6 +32,15 @@
         </div>
       </div>
       <div class="col-md-6">
+        <label class="form-label">Cuota de garantía</label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input type="text" inputmode="decimal" name="deposit_amount" class="form-control" required
+                 placeholder="0.00" value="<%= salon.deposit_amount %>">
+        </div>
+        <div class="form-text">Se cobra al apartar y se devuelve si el salón se entrega limpio y sin daños.</div>
+      </div>
+      <div class="col-md-6">
         <label class="form-label">Capacidad</label>
         <div class="input-group">
           <input type="number" name="capacity" class="form-control" min="1" max="500" step="1" required

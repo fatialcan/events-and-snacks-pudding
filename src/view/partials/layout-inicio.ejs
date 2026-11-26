@@ -25,8 +25,12 @@
       <%- include('sidebar-categorias') %>
     <% } else { %>
       <div class="sidebar-seccion">Menú</div>
+      <!-- cuentas: <%= JSON.stringify(typeof cuentas === 'undefined' ? null : cuentas) %> -->
       <%
         // Opciones sueltas (Inicio) y grupos desplegables, en el orden en que vienen del servidor
+        // Numero de la burbuja roja de una opcion (0 = no se muestra)
+        const cuentaDe = (op) => (op.cuenta && typeof cuentas !== 'undefined' && cuentas[op.cuenta]) ? Number(cuentas[op.cuenta]) : 0
+        const texto = (n) => n > 99 ? '99+' : String(n)
         const esActivo = (op) => (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta : rutaActual.startsWith(op.ruta)
         const sueltas = menu.filter(op => !op.seccion)
         const grupos = []
@@ -40,6 +44,7 @@
         <% sueltas.forEach(op => { %>
           <a href="<%= op.ruta %>" class="sidebar-item <%= esActivo(op) ? 'active' : '' %>">
             <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
+            <% if (cuentaDe(op) > 0) { %><span class="sidebar-item__cuenta sidebar-item__cuenta--alerta"><%= texto(cuentaDe(op)) %></span><% } %>
           </a>
         <% }) %>
 
@@ -52,6 +57,8 @@
                     aria-expanded="<%= abierto %>" aria-controls="grupo-<%= g.id %>">
               <i class="bi <%= g.icono %> sidebar-item__icono"></i>
               <span><%= g.titulo %></span>
+              <% const sumaGrupo = g.opciones.reduce((s, op) => s + cuentaDe(op), 0) %>
+              <% if (sumaGrupo > 0) { %><span class="menu-grupo__cuenta"><%= texto(sumaGrupo) %></span><% } %>
               <i class="bi bi-chevron-down menu-grupo__flecha"></i>
             </button>
             <div class="collapse <%= abierto ? 'show' : '' %>" id="grupo-<%= g.id %>">
@@ -59,6 +66,7 @@
                 <% g.opciones.forEach(op => { %>
                   <a href="<%= op.ruta %>" class="sidebar-item <%= esActivo(op) ? 'active' : '' %>">
                     <i class="bi <%= op.icono %> sidebar-item__icono"></i> <%= op.titulo %>
+                    <% if (cuentaDe(op) > 0) { %><span class="sidebar-item__cuenta sidebar-item__cuenta--alerta"><%= texto(cuentaDe(op)) %></span><% } %>
                   </a>
                 <% }) %>
               </div>

@@ -1,0 +1,91 @@
+<%# Tarjeta de una comanda para las tres pantallas de cocina.
+    Recibe:
+      c         -> la comanda ya armada por cocinaController (partidas, equipo, enEquipo, mia...)
+      modo      -> 'cola' (Cocina), 'preparando' (Preparando) o 'evento' (Eventos): decide los botones
+      posicion  -> lugar en la fila (solo se muestra en modo 'cola') %>
+<div class="card shadow-sm comanda-card h-100 p-3 <%= c.estado === 'en_preparacion' ? 'preparando' : '' %> <%= c.conSolicitud ? 'bloqueada' : '' %>">
+
+  <div class="d-flex justify-content-between align-items-start mb-2">
+    <div>
+      <div class="folio">#<%= String(c.id).padStart(6, '0') %> · <%= c.destino %></div>
+      <div class="text-muted small">
+        <i class="bi bi-person"></i> <%= c.cliente || 'Evento' %> ·
+        <i class="bi bi-clock"></i> Llegó <%= c.llegada %>
+        <% if (!c.esEvento) { %>(hace <%= c.esperaMin %> min)<% } %>
+      </div>
+      <% if (c.entregaEvento) { %>
+        <div class="small <%= c.atrasada ? 'text-danger fw-semibold' : '' %>">
+          <i class="bi bi-calendar-event"></i> Entregar: <%= c.entregaEvento %>
+          <% if (c.diaEntrega) { %><span class="badge text-bg-warning"><%= c.diaEntrega %></span><% } %>
+          <% if (c.atrasada) { %><span class="badge text-bg-danger">Atrasado</span><% } %>
+        </div>
+      <% } %>
+    </div>
+    <% if (modo === 'cola') { %>
+      <span class="turno" title="Posición en la fila"><%= posicion + 1 %></span>
+    <% } %>
+  </div>
+
+  <ul class="list-unstyled mb-3 flex-grow-1">
+    <% c.partidas.forEach(p => { %>
+      <li class="partida border-top pt-1 mt-1">
+        <strong><%= p.cantidad %> ×</strong> <%= p.nombre %>
+        <% if (p.quitados.length) { %>
+          <div class="sin small"><i class="bi bi-dash-circle"></i> SIN: <%= p.quitados.join(', ') %></div>
+        <% } %>
+        <% if (p.toppings.length) { %>
+          <div class="small text-muted"><i class="bi bi-plus-circle"></i> Extra: <%= p.toppings.join(', ') %></div>
+        <% } %>
+      </li>
+    <% }) %>
+  </ul>
+
+  <% if (c.conSolicitud) { %>
+    <div class="alert alert-danger py-2 small mb-2">
+      <i class="bi bi-exclamation-triangle-fill"></i> Cancelación solicitada: no la prepares hasta que el administrador responda.
+    </div>
+  <% } %>
+
+  <%# ---------- Botones segun la pantalla y el estado ---------- %>
+  <% if (modo === 'cola') { %>
+
+    <form method="POST" action="/cocina/<%= c.id %>/iniciar">
+      <button class="btn btn-primary w-100" <%= c.conSolicitud ? 'disabled' : '' %>>
+        <i class="bi bi-play-fill"></i> Empezar a preparar
+      </button>
+    </form>
+
+  <% } else if (modo === 'preparando') { %>
+
+    <div class="small text-muted mb-2">
+      <i class="bi bi-person-badge"></i>
+      <% if (c.equipo.length > 0) { %>Equipo: <%= c.equipo.join(', ') %><% } else { %>La prepara <%= c.cocinero %><% } %>
+    </div>
+    <form method="POST" action="/cocina/<%= c.id %>/lista">
+      <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Marcar como lista</button>
+    </form>
+
+  <% } else if (c.estado === 'pendiente') { %>
+
+    <form method="POST" action="/cocina/<%= c.id %>/iniciar">
+      <input type="hidden" name="volver" value="eventos">
+      <button class="btn btn-primary w-100" <%= c.conSolicitud ? 'disabled' : '' %>>
+        <i class="bi bi-play-fill"></i> Empezar a preparar
+      </button>
+    </form>
+
+  <% } else { %>
+
+    <div class="small text-muted mb-2">
+      <i class="bi bi-people-fill"></i> Preparando: <%= c.equipo.length > 0 ? c.equipo.join(', ') : c.cocinero %>
+    </div>
+    <% if (c.enEquipo) { %>
+      <a href="/cocina/preparando" class="btn btn-outline-primary w-100"><i class="bi bi-arrow-right-circle"></i> Estás en el equipo · ir a Preparando</a>
+    <% } else { %>
+      <form method="POST" action="/cocina/<%= c.id %>/unirse">
+        <button class="btn btn-outline-primary w-100"><i class="bi bi-person-plus-fill"></i> Unirme al equipo</button>
+      </form>
+    <% } %>
+
+  <% } %>
+</div>

@@ -122,12 +122,16 @@ router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar
 router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
 
 const cocina = [isAuthenticated, requireRole('administrador', 'cocinero')]
-router.get('/cocina', cocina, cocinaController.mostrar)
+router.get('/cocina', cocina, cocinaController.mostrar)                 // cola compartida
+router.get('/cocina/preparando', cocina, cocinaController.preparando)   // lo que yo estoy cocinando
+router.get('/cocina/eventos', cocina, cocinaController.eventos)         // pedidos de eventos (equipo)
 router.post('/cocina/:id/iniciar', cocina, cocinaController.iniciar)
+router.post('/cocina/:id/unirse', cocina, cocinaController.unirse)
 router.post('/cocina/:id/lista', cocina, cocinaController.lista)
 
 const mesero = [isAuthenticated, requireRole('administrador', 'mesero')]
 router.get('/entregas', mesero, entregasController.mostrar)
+router.get('/entregas/eventos', mesero, entregasController.eventos)
 router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
 
 // Renta de un brincolin (HU-21) y contrato en PDF (HU-22)

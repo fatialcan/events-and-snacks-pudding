@@ -1,8 +1,13 @@
-<%- include('partials/head', { titulo: 'Entregas' }) %>
-<%- include('partials/layout-inicio', { titulo: 'Entregas' }) %>
+<%# Dos pantallas con la misma vista: Entregas (comandas normales) y Entregas de eventos %>
+<% const titulo = esPantallaEventos ? 'Entregas de eventos' : 'Entregas' %>
+<%- include('partials/head', { titulo }) %>
+<%- include('partials/layout-inicio', { titulo }) %>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h5 class="mb-0"><i class="bi bi-bag-check-fill"></i> Comandas listas para entregar</h5>
+  <h5 class="mb-0">
+    <i class="bi <%= esPantallaEventos ? 'bi-calendar-check' : 'bi-bag-check-fill' %>"></i>
+    <%= esPantallaEventos ? 'Pedidos de eventos listos para entregar' : 'Comandas listas para entregar' %>
+  </h5>
   <div class="d-flex gap-2 align-items-center">
     <span class="badge text-bg-success fs-6">Listas: <%= comandas.length %></span>
     <span class="badge text-bg-secondary fs-6">Aún en cocina: <%= enCocina %></span>
@@ -13,7 +18,7 @@
 <% if (comandas.length === 0) { %>
   <div class="card shadow-sm p-5 text-center text-muted">
     <i class="bi bi-bag-check display-5"></i>
-    <p class="mt-2 mb-0">No hay comandas listas por ahora.</p>
+    <p class="mt-2 mb-0"><%= esPantallaEventos ? 'No hay pedidos de eventos listos por ahora.' : 'No hay comandas listas por ahora.' %></p>
   </div>
 <% } %>
 
@@ -24,12 +29,18 @@
 
         <div class="mb-2">
           <div class="destino">
-            <i class="bi <%= c.esMesa ? 'bi-geo-alt-fill' : 'bi-bag-fill' %>"></i> <%= c.destino %>
+            <i class="bi <%= c.esMesa ? 'bi-geo-alt-fill' : c.esEvento ? 'bi-calendar-event' : 'bi-bag-fill' %>"></i> <%= c.destino %>
           </div>
           <div class="folio">#<%= String(c.id).padStart(6, '0') %> · <%= c.cliente %></div>
           <div class="text-muted small">
             <i class="bi bi-clock"></i> Lista desde <%= c.lista %> (hace <%= c.esperaMin %> min)
           </div>
+          <% if (c.entregaEvento) { %>
+            <div class="small fw-semibold">
+              <i class="bi bi-calendar-event"></i> Entregar: <%= c.entregaEvento %>
+              <% if (c.diaEntrega) { %><span class="badge text-bg-warning"><%= c.diaEntrega %></span><% } %>
+            </div>
+          <% } %>
         </div>
 
         <ul class="list-unstyled mb-3 flex-grow-1">
@@ -44,8 +55,9 @@
         </ul>
 
         <form method="POST" action="/entregas/<%= c.id %>/entregar">
+          <% if (esPantallaEventos) { %><input type="hidden" name="volver" value="eventos"><% } %>
           <button class="btn btn-success w-100">
-            <i class="bi bi-check2-all"></i> <%= c.esMesa ? 'Entregada en mesa' : 'Entregada al cliente' %>
+            <i class="bi bi-check2-all"></i> <%= c.esMesa ? 'Entregada en mesa' : c.esEvento ? 'Entregada en el evento' : 'Entregada al cliente' %>
           </button>
         </form>
       </div>
@@ -61,7 +73,7 @@
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>
 
-  history.replaceState(null, '', '/entregas')
+  history.replaceState(null, '', location.pathname)
   setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
 </script>
 </body>

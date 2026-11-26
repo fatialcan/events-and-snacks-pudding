@@ -6,7 +6,7 @@ const { sesionAbierta, aCentavos } = require('../utils/caja')
 const db = conexion.promise()
 
 const METODOS = ['efectivo', 'transferencia', 'tarjeta']
-const GARANTIA_CENTAVOS = 100000 // cuota de garantia del salon: $1,000.00 (regla del negocio)
+
 
 // REGLAS DE ANTICIPACION (si el profesor las cambia, se cambian solo aqui)
 //   ANTICIPACION_MINIMA_DIAS: cuantos dias antes como minimo se puede apartar (1 = desde manana)
@@ -207,9 +207,10 @@ function agruparPorCategoria(menu) {
 // Montos del evento, TODO en centavos. 'comidaCentavos' es 0 hasta que se agreguen los
 // alimentos (HU-29): el 50% se calcula sobre el TOTAL con comida.
 //   anticipo = la mitad del total, redondeada hacia ARRIBA al centavo (el saldo nunca sobra)
-function calcularMontos(rentaCentavos, comidaCentavos = 0) {
+// La garantia sale del salon (spaces.deposit_amount), que la define el administrador en el inventario.
+function calcularMontos(rentaCentavos, comidaCentavos, garantiaCentavos) {
   const total = rentaCentavos + comidaCentavos
-  return { renta: rentaCentavos, comida: comidaCentavos, total, anticipo: Math.ceil(total / 2), garantia: GARANTIA_CENTAVOS }
+  return { renta: rentaCentavos, comida: comidaCentavos, total, anticipo: Math.ceil(total / 2), garantia: garantiaCentavos }
 }
 
 // Datos del formulario con valores por defecto, para volver a pintarlo si hay errores
@@ -226,7 +227,7 @@ async function pintarFormulario(res, { salon, fecha, datos, errores, estado = 20
   const libres = await brincolinesLibres(db, fecha)
   const categorias = agruparPorCategoria(await menuEvento(db, hoy))
   const dias = diasEntre(hoy, fecha)
-  const m = calcularMontos(aCentavos(salon.price))
+  const m = calcularMontos(aCentavos(salon.price), 0, aCentavos(salon.deposit_amount))
   return res.status(estado).render('renta-espacio-form', {
     salon,
     datos,
@@ -367,7 +368,7 @@ exports.apartar = async (req, res) => {
   }
 
   // El precio sale de la BASE DE DATOS, nunca del formulario (el navegador no manda montos)
-  const montos = calcularMontos(aCentavos(salon.price), comidaCentavos)
+  const montos = calcularMontos(aCentavos(salon.price), comidaCentavos, aCentavos(salon.deposit_amount))
   const pagoCentavos = pago === 'completo' ? montos.total : montos.anticipo
   const ahoraCentavos = pagoCentavos + montos.garantia // lo que se cobra en este momento
 
@@ -422,6 +423,16 @@ exports.apartar = async (req, res) => {
     if (motivo) {
       await cx.rollback()
       return pintarFormulario(res, { salon, fecha, datos, errores: [motivo], estado: 409 })
+    }
+    // Si el administrador cambio el precio o la garantia mientras se llenaba el formulario, los
+    // montos mostrados ya no valen: se vuelve a pintar con los nuevos para que el cajero los confirme.
+    if (aCentavos(bloqueado[0].price) !== aCentavos(salon.price) ||
+        aCentavos(bloqueado[0].deposit_amount) !== aCentavos(salon.deposit_amount)) {
+      await cx.rollback()
+      return pintarFormulario(res, {
+        salon: bloqueado[0], fecha, datos, estado: 409,
+        errores: ['El precio o la garantía del salón cambió mientras llenabas el formulario. Revisa los montos y vuelve a intentarlo.']
+      })
     }
 
     // Se bloquean los brincolines elegidos (siempre en orden de id, para que dos cajeros no se
@@ -487,11 +498,14 @@ exports.apartar = async (req, res) => {
       [sesionId, pago === 'completo' ? 'pago_total_evento' : 'anticipo_evento', metodo,
        pagoCentavos / 100, recibidoCentavos === null ? null : pagoCentavos / 100, folio, idEvento]
     )
-    await cx.query(
-      `INSERT INTO payments (cash_session_id, kind, concept, method, amount, received_amount, reference, event_id)
-       VALUES (?, 'cobro', 'garantia', ?, ?, ?, ?, ?)`,
-      [sesionId, metodo, montos.garantia / 100, recibidoCentavos === null ? null : montos.garantia / 100, folio, idEvento]
-    )
+    // Con garantia en $0 no hay cobro que registrar (payments no admite montos de $0)
+    if (montos.garantia > 0) {
+      await cx.query(
+        `INSERT INTO payments (cash_session_id, kind, concept, method, amount, received_amount, reference, event_id)
+         VALUES (?, 'cobro', 'garantia', ?, ?, ?, ?, ?)`,
+        [sesionId, metodo, montos.garantia / 100, recibidoCentavos === null ? null : montos.garantia / 100, folio, idEvento]
+      )
+    }
 
     await cx.commit()
   } catch (error) {

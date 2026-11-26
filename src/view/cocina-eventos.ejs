@@ -1,0 +1,43 @@
+<%- include('partials/head', { titulo: 'Eventos' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Eventos' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"><i class="bi bi-calendar-event"></i> Pedidos de eventos</h5>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="badge text-bg-secondary fs-6">Sin tomar: <%= sinTomar %></span>
+    <span class="badge text-bg-warning fs-6">En preparación: <%= enPreparacion %></span>
+    <small class="text-muted">Se actualiza sola cada 20 s</small>
+  </div>
+</div>
+
+<% if (comandas.length === 0) { %>
+  <div class="card shadow-sm p-5 text-center text-muted">
+    <i class="bi bi-calendar-check display-5"></i>
+    <p class="mt-2 mb-0">No hay pedidos de eventos pendientes.</p>
+  </div>
+<% } %>
+
+<div class="row g-3">
+  <% comandas.forEach((c) => { %>
+    <div class="col-md-6 col-xl-4">
+      <%- include('partials/cocina-tarjeta', { c, modo: 'evento', posicion: 0 }) %>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  // Mensaje despues de una accion (llega desde el controlador por la URL)
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+
+  // La pantalla se recarga sola para ver comandas nuevas. Se quita ?ok= / ?error= de la URL
+  // para que el aviso no se repita en cada recarga, y no recarga si hay una alerta abierta.
+  history.replaceState(null, '', location.pathname)
+  setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
+</script>
+</body>
+</html>

@@ -57,6 +57,9 @@
             <span class="brincolin-card__precio">
               $<%= Number(s.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> <small>/ evento</small>
             </span>
+            <div class="small text-muted">
+              Garantía $<%= Number(s.deposit_amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %>
+            </div>
           </div>
 
           <div class="d-flex gap-2 mt-3 pt-3 border-top mt-auto">

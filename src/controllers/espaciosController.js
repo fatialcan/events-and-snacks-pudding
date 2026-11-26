@@ -26,11 +26,20 @@ function leerPrecio(valor) {
   return precio > 0 ? precio : null
 }
 
+// Garantia: cualquier monto desde $0, con hasta 2 decimales. Devuelve null si no es un numero valido.
+// (8 enteros porque la columna es DECIMAL(10,2).)
+function leerGarantia(valor) {
+  const texto = String(valor == null ? '' : valor).trim().replace(',', '.')
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(texto)) return null
+  return Number(texto)
+}
+
 // Lee y limpia lo que llega del formulario (todo queda como texto, para volver a mostrarlo igual)
 function leerFormulario(body) {
   return {
     name: String(body.name || '').trim(),
     price: String(body.price || '').trim(),
+    deposit_amount: String(body.deposit_amount == null ? '' : body.deposit_amount).trim(),
     capacity: String(body.capacity || '').trim(),
     included_bouncers: String(body.included_bouncers || '').trim(),
     furniture: String(body.furniture || '').trim()
@@ -46,6 +55,9 @@ async function validar(datos, idActual, errorFoto) {
 
   const precio = leerPrecio(datos.price)
   if (precio === null) errores.push('El precio debe ser un número mayor a 0, hasta 99999.99 y con máximo 2 decimales')
+
+  const garantia = leerGarantia(datos.deposit_amount)
+  if (garantia === null) errores.push('La garantía debe ser un número (puede ser 0) con máximo 2 decimales')
 
   const capacidad = Number(datos.capacity)
   if (!/^\d{1,3}$/.test(datos.capacity) || capacidad < 1 || capacidad > 500) {
@@ -69,7 +81,7 @@ async function validar(datos, idActual, errorFoto) {
     if (repetido.length > 0) errores.push('Ya existe un salón con ese nombre')
   }
 
-  return { errores, precio, capacidad, brincolines }
+  return { errores, precio, garantia, capacidad, brincolines }
 }
 
 // Si el formulario trae errores, la foto que se alcanzo a subir ya no sirve: se borra del disco
@@ -83,7 +95,7 @@ const descartarFotoSubida = (req) => { if (req.file) borrarFoto(req.file.filenam
 // Los dados de baja se muestran al final y ya no se ofrecen al cajero.
 exports.listar = async (req, res) => {
   const [salones] = await db.query(
-    `SELECT id, name, capacity, price, included_bouncers, furniture, image, active
+    `SELECT id, name, capacity, price, deposit_amount, included_bouncers, furniture, image, active
        FROM spaces
       ORDER BY active DESC, capacity, name`
   )
@@ -99,7 +111,7 @@ exports.listar = async (req, res) => {
 exports.mostrarAgregar = (req, res) => {
   res.render('espacio-form', {
     modo: 'agregar',
-    salon: { name: '', price: '', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', image: null },
+    salon: { name: '', price: '', deposit_amount: '1000.00', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', image: null },
     errores: []
   })
 }
@@ -107,7 +119,7 @@ exports.mostrarAgregar = (req, res) => {
 // POST /espacios/agregar  (multipart: pasa antes por subirFoto, que deja la foto en req.file)
 exports.agregar = async (req, res) => {
   const datos = leerFormulario(req.body)
-  const { errores, precio, capacidad, brincolines } = await validar(datos, 0, req.errorFoto)
+  const { errores, precio, garantia, capacidad, brincolines } = await validar(datos, 0, req.errorFoto)
 
   if (errores.length > 0) {
     descartarFotoSubida(req)
@@ -115,9 +127,9 @@ exports.agregar = async (req, res) => {
   }
 
   await db.query(
-    `INSERT INTO spaces (name, capacity, price, included_bouncers, furniture, image)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [datos.name, capacidad, precio, brincolines, datos.furniture, req.file ? req.file.filename : null]
+    `INSERT INTO spaces (name, capacity, price, deposit_amount, included_bouncers, furniture, image)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [datos.name, capacidad, precio, garantia, brincolines, datos.furniture, req.file ? req.file.filename : null]
   )
   res.redirect('/espacios?ok=creado')
 }
@@ -125,7 +137,7 @@ exports.agregar = async (req, res) => {
 // GET /espacios/editar/:id
 exports.mostrarEditar = async (req, res) => {
   const [filas] = await db.query(
-    'SELECT id, name, capacity, price, included_bouncers, furniture, image FROM spaces WHERE id = ?',
+    'SELECT id, name, capacity, price, deposit_amount, included_bouncers, furniture, image FROM spaces WHERE id = ?',
     [Number(req.params.id)]
   )
   if (filas.length === 0) return res.redirect('/espacios?error=noExiste')
@@ -137,6 +149,7 @@ exports.mostrarEditar = async (req, res) => {
       id: s.id,
       name: s.name,
       price: Number(s.price).toFixed(2),
+      deposit_amount: Number(s.deposit_amount).toFixed(2),
       capacity: String(s.capacity),
       included_bouncers: String(s.included_bouncers),
       furniture: s.furniture,
@@ -157,7 +170,7 @@ exports.actualizar = async (req, res) => {
   const fotoActual = existe[0].image
 
   const datos = leerFormulario(req.body)
-  const { errores, precio, capacidad, brincolines } = await validar(datos, id, req.errorFoto)
+  const { errores, precio, garantia, capacidad, brincolines } = await validar(datos, id, req.errorFoto)
 
   if (errores.length > 0) {
     descartarFotoSubida(req)
@@ -172,13 +185,13 @@ exports.actualizar = async (req, res) => {
   if (req.file) foto = req.file.filename
   else if (req.body.quitar_foto === '1') foto = null
 
-  // Cambiar el precio NO altera eventos ya apartados: events.space_price guarda el precio
-  // que tenia el salon al apartar (igual que bouncer_rentals.price en las rentas de brincolines)
+  // Cambiar el precio o la garantia NO altera eventos ya apartados: events.space_price y
+  // events.deposit_amount guardan lo que valia el salon al apartar (igual que en brincolines)
   await db.query(
     `UPDATE spaces
-        SET name = ?, price = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?
+        SET name = ?, price = ?, deposit_amount = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?
       WHERE id = ?`,
-    [datos.name, precio, capacidad, brincolines, datos.furniture, foto, id]
+    [datos.name, precio, garantia, capacidad, brincolines, datos.furniture, foto, id]
   )
 
   // Hasta que el UPDATE salio bien se borra del disco la foto vieja (si ya no se usa)

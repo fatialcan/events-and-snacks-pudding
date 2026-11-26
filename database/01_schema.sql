@@ -144,11 +144,13 @@ CREATE TABLE spaces (
   name               VARCHAR(30) NOT NULL UNIQUE,
   capacity           SMALLINT UNSIGNED NOT NULL,
   price              DECIMAL(10,2) NOT NULL,
+  deposit_amount     DECIMAL(10,2) NOT NULL DEFAULT 1000.00, -- cuota de garantia; la define el administrador
   included_bouncers  TINYINT UNSIGNED NOT NULL,          -- chico/mediano 1, grande 2
   furniture          VARCHAR(255) NOT NULL,              -- mesas, sillas, manteles, bocina
   image              VARCHAR(255) NULL,                  -- nombre del archivo de la foto (opcional)
   active             TINYINT(1) NOT NULL DEFAULT 1,
-  CONSTRAINT chk_spaces_price CHECK (price >= 0)
+  CONSTRAINT chk_spaces_price CHECK (price >= 0),
+  CONSTRAINT chk_spaces_deposit CHECK (deposit_amount >= 0)
 );
 
 -- Eventos en salon. UNIQUE(space_id, event_date): un evento por salon por dia
@@ -243,6 +245,7 @@ CREATE TABLE orders (
   table_number   SMALLINT UNSIGNED NULL,      -- solo 'aqui'
   event_id       INT UNSIGNED NULL,           -- solo 'evento'
   deliver_at     DATETIME NULL,               -- hora de entrega de alimentos del evento
+  notes          VARCHAR(200) NULL,           -- nota general del pedido de evento (ej. "sin picante"); sin personalizar platillos
   status         ENUM('pendiente','en_preparacion','lista','entregada','cancelada')
                  NOT NULL DEFAULT 'pendiente',
   cashier_id     INT UNSIGNED NOT NULL,
@@ -263,6 +266,18 @@ CREATE TABLE orders (
     OR (type = 'llevar' AND table_number IS NULL     AND event_id IS NULL)
     OR (type = 'evento' AND event_id IS NOT NULL     AND deliver_at IS NOT NULL)
   )
+);
+
+-- Equipo de cocina de un pedido de EVENTO (relacion N:M cocinero-pedido).
+-- Un pedido grande (ej. 100 hamburguesas) lo preparan varios cocineros: el que lo empieza y los que
+-- se unen despues. Las comandas normales NO usan esta tabla: las prepara un solo cocinero (orders.cook_id).
+CREATE TABLE order_cooks (
+  order_id   INT UNSIGNED NOT NULL,
+  cook_id    INT UNSIGNED NOT NULL,
+  joined_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (order_id, cook_id),
+  CONSTRAINT fk_oc_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+  CONSTRAINT fk_oc_cook  FOREIGN KEY (cook_id)  REFERENCES users(id)
 );
 
 -- Cada platillo de la comanda

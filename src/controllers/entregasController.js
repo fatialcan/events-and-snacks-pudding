@@ -1,4 +1,5 @@
 const conexion = require('../database/db')
+const { hoyMexico, sumarDias } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -19,24 +20,56 @@ function crearFormatoHora() {
   }
 }
 const formatoHora = crearFormatoHora()
+const formatoFechaHora = new Intl.DateTimeFormat('es-MX', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Mexico_City'
+})
+
+// Dia (AAAA-MM-DD) en Mexico de un momento de la BD: sirve para decir "Hoy" o "Mañana"
+function diaMexico(momento) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(momento)
+  } catch (error) {
+    return new Date(momento).toISOString().slice(0, 10)
+  }
+}
 
 
 // ===================== PANTALLA DEL MESERO (HU-15) =====================
 
 // GET /entregas
-// Muestra las comandas 'lista' (cocina ya termino). Se ordenan por ready_at: la que lleva
+// Muestra las comandas NORMALES 'lista' (cocina ya termino), ordenadas por ready_at: la que lleva
 // mas tiempo esperando en el pase de cocina va primero, para que no se enfrie la comida.
-exports.mostrar = async (req, res) => {
+// Los pedidos de EVENTO tienen su propia pantalla (/entregas/eventos), ordenados por la hora a la
+// que hay que entregarlos. Para un evento el mesero necesita saber A QUE SALON va, quien es el
+// responsable y para cuando.
+exports.mostrar = (req, res) => pantalla(req, res, false)
+
+// GET /entregas/eventos
+// Lo mismo, pero SOLO los pedidos de comida de eventos (van en su propia pantalla).
+exports.eventos = (req, res) => pantalla(req, res, true)
+
+// Las dos pantallas son iguales; solo cambia si se piden comandas normales o de evento.
+// 'filtroTipo' es texto fijo escrito aqui (no viene del navegador), por eso es seguro en el SQL.
+async function pantalla(req, res, esPantallaEventos) {
+  const filtroTipo = esPantallaEventos ? "o.type = 'evento'" : "o.type <> 'evento'"
+
   const [comandas] = await db.query(
-    `SELECT o.id, o.type, o.customer_name, o.table_number, o.ready_at
+    `SELECT o.id, o.type, o.customer_name, o.table_number, o.ready_at, o.deliver_at,
+            s.name AS salon, cliente.name AS responsable
        FROM orders o
-      WHERE o.status = 'lista'
-      ORDER BY o.ready_at ASC, o.id ASC`
+       LEFT JOIN events e ON e.id = o.event_id
+       LEFT JOIN spaces s ON s.id = e.space_id
+       LEFT JOIN customers cliente ON cliente.id = e.customer_id
+      WHERE o.status = 'lista' AND ${filtroTipo}
+      ORDER BY COALESCE(o.deliver_at, o.ready_at) ASC, o.id ASC`
   )
 
   // Cuantas comandas siguen en cocina (solo informativo para el mesero)
   const [[cocina]] = await db.query(
-    `SELECT COUNT(*) AS total FROM orders WHERE status IN ('pendiente', 'en_preparacion')`
+    `SELECT COUNT(*) AS total FROM orders o
+      WHERE o.status IN ('pendiente', 'en_preparacion') AND ${filtroTipo}`
   )
 
   // Si no hay comandas se manda [0] para que el IN (...) no quede vacio (error de SQL)
@@ -57,12 +90,20 @@ exports.mostrar = async (req, res) => {
   )
 
   const ahora = Date.now()
+  const hoy = hoyMexico()
+  const manana = sumarDias(hoy, 1)
   const lista = comandas.map((c) => ({
     id: c.id,
+    esEvento: c.type === 'evento',
     // Para el mesero lo importante es A DONDE va: mesa (llevarla) o mostrador (entregarla al cliente)
     esMesa: c.type === 'aqui',
-    destino: c.type === 'aqui' ? 'Mesa ' + c.table_number : c.type === 'llevar' ? 'Para llevar' : 'Evento',
-    cliente: c.customer_name || 'Evento',
+    destino: c.type === 'aqui' ? 'Mesa ' + c.table_number
+           : c.type === 'llevar' ? 'Para llevar'
+           : 'Evento' + (c.salon ? ' · Salón ' + c.salon : ''),
+    cliente: c.type === 'evento' ? (c.responsable || 'Evento') : (c.customer_name || 'Evento'),
+    // Solo eventos: hora a la que hay que entregar los alimentos, y si es hoy o mañana
+    entregaEvento: c.deliver_at ? formatoFechaHora.format(c.deliver_at) : null,
+    diaEntrega: !c.deliver_at ? '' : diaMexico(c.deliver_at) === hoy ? 'Hoy' : diaMexico(c.deliver_at) === manana ? 'Mañana' : '',
     lista: formatoHora.format(c.ready_at),
     esperaMin: Math.max(0, Math.floor((ahora - c.ready_at.getTime()) / 60000)),
     partidas: items
@@ -75,6 +116,7 @@ exports.mostrar = async (req, res) => {
   }))
 
   res.render('entregas', {
+    esPantallaEventos,
     comandas: lista,
     enCocina: Number(cocina.total),
     mensajeOk: MENSAJES_OK[req.query.ok] || '',
@@ -95,6 +137,8 @@ exports.entregar = async (req, res) => {
       WHERE id = ? AND status = 'lista'`,
     [req.user.id, Number(req.params.id)]
   )
-  if (resultado.affectedRows === 0) return res.redirect('/entregas?error=noDisponible')
-  return res.redirect('/entregas?ok=entregada')
+  // Los formularios de la pantalla de eventos mandan 'volver' = 'eventos'
+  const pantalla = req.body && req.body.volver === 'eventos' ? '/entregas/eventos' : '/entregas'
+  if (resultado.affectedRows === 0) return res.redirect(pantalla + '?error=noDisponible')
+  return res.redirect(pantalla + '?ok=entregada')
 }

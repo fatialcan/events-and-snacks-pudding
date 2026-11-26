@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs')
 const conexion = require('../database/db')
 const { promisify } = require('util')
 const { construirMenu } = require('../middlewares/authorization')
+const { contarPendientes } = require('../utils/cocina')
 
 // Version con promesas del pool: permite usar await en lugar de callbacks
 const db = conexion.promise()
@@ -106,6 +107,7 @@ exports.isAuthenticated = async (req, res, next) => {
     // guarda en res.locals para que la vista pueda acceder a los datos del usuario y construir el menu
     res.locals.user = user
     res.locals.menu = construirMenu(user)
+    res.locals.cuentas = await contarPendientes(user) // burbujas rojas de cocina
     res.locals.rutaActual = req.path
     return next()
   } catch (error) {

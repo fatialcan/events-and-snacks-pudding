@@ -41,3 +41,29 @@
   padding: .1rem 0 .3rem .6rem;
 }
 .menu-grupo__lista .sidebar-item { padding: .55rem .85rem; font-size: .88rem; }
+
+/* ---------- Burbujas rojas con el numero de pendientes (estilo Teams) ---------- */
+
+.sidebar-item__cuenta--alerta,
+.menu-grupo__cuenta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 .4rem;
+  border-radius: 50rem;
+  background: #E5484D;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+/* En la opcion activa la burbuja sigue siendo roja (la regla base la pinta amarilla) */
+.sidebar-item.active .sidebar-item__cuenta--alerta { background: #E5484D; }
+
+/* En el titulo del grupo: a la derecha, antes de la flecha, y solo si el grupo esta cerrado */
+.menu-grupo__cuenta { margin-left: auto; }
+.menu-grupo__cuenta + .menu-grupo__flecha { margin-left: .5rem; }
+.menu-grupo__titulo:not(.collapsed) .menu-grupo__cuenta { display: none; }
+.menu-grupo__titulo:not(.collapsed) .menu-grupo__cuenta + .menu-grupo__flecha { margin-left: auto; }

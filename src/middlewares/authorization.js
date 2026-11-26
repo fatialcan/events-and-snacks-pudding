@@ -58,8 +58,14 @@ function construirMenu(user) {
     { seccion: AREAS, titulo: 'Renta de brincolines', etiqueta: 'Brincolines', grupo: 'caja', icono: 'bi-balloon-fill', ruta: '/caja/brincolines', visible: tieneArea(user, 'brincolines') },
     { seccion: AREAS, titulo: 'Renta de espacios', etiqueta: 'Salón de eventos', grupo: 'caja', icono: 'bi-cake2', ruta: '/caja/espacios', visible: tieneArea(user, 'espacios') },
 
-    { seccion: OPERACION, titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
-    { seccion: OPERACION, titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', visible: tieneRol(user, 'administrador', 'mesero') },
+    // 'cuenta' = que numero de res.locals.cuentas se muestra como burbuja roja junto a la opcion
+    // 'exacta' en Cocina: /cocina/preparando y /cocina/eventos tienen su propia opcion
+    { seccion: OPERACION, titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', exacta: true, cuenta: 'cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: OPERACION, titulo: 'Preparando', icono: 'bi-hourglass-split', ruta: '/cocina/preparando', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: OPERACION, titulo: 'Eventos', icono: 'bi-calendar-event', ruta: '/cocina/eventos', cuenta: 'eventos', visible: tieneRol(user, 'administrador', 'cocinero') },
+    // 'exacta' en Entregas: /entregas/eventos tiene su propia opcion
+    { seccion: OPERACION, titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', exacta: true, visible: tieneRol(user, 'administrador', 'mesero') },
+    { seccion: OPERACION, titulo: 'Entregas de eventos', icono: 'bi-calendar-check', ruta: '/entregas/eventos', visible: tieneRol(user, 'administrador', 'mesero') },
 
     { seccion: CATALOGOS, titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
     { seccion: CATALOGOS, titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
