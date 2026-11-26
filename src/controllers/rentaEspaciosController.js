@@ -1,6 +1,7 @@
 const conexion = require('../database/db')
 const { hoyMexico, leerFecha, sumarDias } = require('../utils/fechas')
 const { sesionAbierta, aCentavos } = require('../utils/caja')
+const { SQL_FUERA } = require('../utils/brincolines')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -86,18 +87,17 @@ exports.agenda = async (req, res) => {
     [fecha]
   )
 
-  // Brincolines libres ese dia. Misma regla que la agenda de brincolines: activo, no danado,
-  // sin reserva esa fecha y, si la fecha es HOY, disponible fisicamente (para fechas futuras
-  // ya se habra regresado y limpiado).
+  // Brincolines libres ese dia. Misma regla que la agenda de brincolines: activo, sin reserva esa
+  // fecha y 'disponible' (Limpieza ya lo dejo listo; en verificacion, en limpieza o danado no se ofrece).
   const [[{ libres: brincolinesLibres }]] = await db.query(
     `SELECT COUNT(*) AS libres
        FROM bouncers b
       WHERE b.active = 1
-        AND b.status <> 'danado'
-        AND (? OR b.status = 'disponible')
+        AND b.status = 'disponible'
+        AND NOT ${SQL_FUERA}
         AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)`,
-    [fecha > hoy ? 1 : 0, fecha]
+    [fecha, fecha]
   )
 
   // Estado de cada salon EN ESA FECHA
@@ -134,6 +134,7 @@ exports.agenda = async (req, res) => {
     anterior: sumarDias(fecha, -1),
     siguiente: sumarDias(fecha, 1),
     resumen: { libres, total: salones.length, brincolinesLibres: Number(brincolinesLibres) },
+    saldosPendientes: (await eventosConSaldo(db, hoy)).length,
     salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre') : salones,
     mensajeError
   })
@@ -159,17 +160,18 @@ async function motivoNoApartable(cx, salon, fecha, hoy) {
   return ''
 }
 
-// Brincolines que se pueden elegir ese dia: activos, no danados y sin reserva en la agenda unica.
-// (La fecha siempre es de manana en adelante, asi que el estado fisico de hoy no cuenta.)
-async function brincolinesLibres(cx, fecha) {
+// Brincolines que se pueden elegir ese dia: activos, 'disponible' (listos por Limpieza) y sin
+// reserva en la agenda unica.
+async function brincolinesLibres(cx, fecha, hoy) {
   const [filas] = await cx.query(
     `SELECT b.id, b.name, b.measures, b.motors, b.image
        FROM bouncers b
-      WHERE b.active = 1 AND b.status <> 'danado'
+      WHERE b.active = 1 AND b.status = 'disponible'
+        AND NOT ${SQL_FUERA}
         AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
       ORDER BY b.name`,
-    [fecha]
+    [fecha, fecha]
   )
   return filas
 }
@@ -224,7 +226,7 @@ function datosVacios(fecha) {
 
 async function pintarFormulario(res, { salon, fecha, datos, errores, estado = 200 }) {
   const hoy = hoyMexico()
-  const libres = await brincolinesLibres(db, fecha)
+  const libres = await brincolinesLibres(db, fecha, hoy)
   const categorias = agruparPorCategoria(await menuEvento(db, hoy))
   const dias = diasEntre(hoy, fecha)
   const m = calcularMontos(aCentavos(salon.price), 0, aCentavos(salon.deposit_amount))
@@ -258,7 +260,7 @@ exports.mostrarApartar = async (req, res) => {
 
   let motivo = await motivoNoApartable(db, salon, fecha, hoy)
   if (!motivo) {
-    const libres = await brincolinesLibres(db, fecha)
+    const libres = await brincolinesLibres(db, fecha, hoy)
     if (libres.length < salon.included_bouncers) {
       motivo = 'No hay brincolines libres suficientes para el paquete de ese salón en esa fecha.'
     }
@@ -438,8 +440,10 @@ exports.apartar = async (req, res) => {
     // Se bloquean los brincolines elegidos (siempre en orden de id, para que dos cajeros no se
     // esperen el uno al otro) y se comprueba que SIGAN libres ese dia.
     const [brincolines] = await cx.query(
-      "SELECT id FROM bouncers WHERE id IN (?) AND active = 1 AND status <> 'danado' ORDER BY id FOR UPDATE",
-      [elegidos]
+      `SELECT b.id FROM bouncers b
+        WHERE b.id IN (?) AND b.active = 1 AND b.status = 'disponible' AND NOT ${SQL_FUERA}
+        ORDER BY b.id FOR UPDATE`,
+      [elegidos, fecha]
     )
     const [ocupados] = await cx.query(
       'SELECT bouncer_id FROM bouncer_bookings WHERE booking_date = ? AND bouncer_id IN (?)',
@@ -532,7 +536,7 @@ exports.apartar = async (req, res) => {
 // Datos completos de un evento (para la pantalla de resumen y, despues, para el contrato)
 async function cargarEvento(id) {
   const [filas] = await db.query(
-    `SELECT e.id, e.event_date, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
+    `SELECT e.id, e.status, e.event_date, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
             e.space_price, e.deposit_amount, e.created_at,
             s.name AS salon, s.capacity, s.furniture,
             c.name AS responsable, c.phone AS telefono, c.address AS domicilio,
@@ -553,7 +557,7 @@ async function cargarEvento(id) {
     [id]
   )
   const [pagos] = await db.query(
-    `SELECT concept, method, amount, reference
+    `SELECT concept, method, amount, reference, created_at
        FROM payments WHERE event_id = ? AND kind = 'cobro' ORDER BY id`,
     [id]
   )
@@ -617,9 +621,163 @@ exports.verEvento = async (req, res) => {
     },
     metodo: evento.pagos[0] ? evento.pagos[0].method : '',
     folio: evento.pagos[0] ? evento.pagos[0].reference : null,
-    cambio: req.query.ok === 'creado' && Number.isFinite(cambio) ? cambio : 0,
-    recienCreado: req.query.ok === 'creado'
+    cambio: (req.query.ok === 'creado' || req.query.ok === 'saldo') && Number.isFinite(cambio) ? cambio : 0,
+    recienCreado: req.query.ok === 'creado',
+    saldoPagado: req.query.ok === 'saldo',
+    // HU-30: el saldo se paga mientras el evento siga apartado, tenga saldo y no haya vencido el plazo
+    pagoSaldo: evento.pagos.find((p) => p.concept === 'saldo_evento') || null,
+    vencido: m.saldo > 0 && hoyMexico() > sumarDias(evento.fecha, -DIAS_SALDO),
+    puedePagarSaldo: evento.status === 'apartado' && m.saldo > 0 && hoyMexico() <= sumarDias(evento.fecha, -DIAS_SALDO),
+    mensajeError: ERRORES_SALDO[req.query.error] || ''
   })
+}
+
+
+// ===================== SALDO PENDIENTE DEL EVENTO (HU-30) =====================
+
+const ERRORES_SALDO = {
+  metodo: 'Elige la forma de pago.',
+  sinCaja: 'Primero abre tu caja en "Mi caja" para poder cobrar.',
+  noExiste: 'Ese evento ya no está apartado.',
+  liquidado: 'Ese evento ya no tiene saldo pendiente.',
+  vencido: 'Ya pasó la fecha límite para pagar el saldo: el pago ya no se puede registrar.',
+  efectivo: 'El efectivo recibido no cubre el saldo.',
+  folio: 'Captura el folio del pago (máximo 50 caracteres).'
+}
+
+// Eventos APARTADOS con su saldo calculado (nada del saldo se guarda: se deduce, 3FN):
+//   total = precio del salon + alimentos no cancelados;  saldo = total - lo pagado (anticipo / saldo / pago total).
+// La garantia no cuenta: se devuelve o se retiene al recibir el salon.
+// Devuelve solo los que tienen saldo > 0, con su fecha limite (DIAS_SALDO antes del evento) y su estado.
+// Con 'id' devuelve unicamente ese evento (si tiene saldo). 'cx' puede ser el pool o una transaccion.
+async function eventosConSaldo(cx, hoy, id = null) {
+  const [filas] = await cx.query(
+    `SELECT e.id, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha, e.space_price,
+            s.name AS salon, c.name AS responsable, c.phone AS telefono,
+            COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
+                        FROM orders o JOIN order_items oi ON oi.order_id = o.id
+                       WHERE o.event_id = e.id AND o.status <> 'cancelada'), 0) AS comida,
+            COALESCE((SELECT SUM(p.amount) FROM payments p
+                       WHERE p.event_id = e.id AND p.kind = 'cobro'
+                         AND p.concept IN ('anticipo_evento','saldo_evento','pago_total_evento')), 0) AS pagado
+       FROM events e
+       JOIN spaces s    ON s.id = e.space_id
+       JOIN customers c ON c.id = e.customer_id
+      WHERE e.status = 'apartado' ${id ? 'AND e.id = ?' : ''}
+      ORDER BY e.event_date, e.id`,
+    id ? [id] : []
+  )
+  return filas
+    .map((f) => {
+      const total = aCentavos(f.space_price) + aCentavos(f.comida)
+      const pagado = aCentavos(f.pagado)
+      const limite = sumarDias(f.fecha, -DIAS_SALDO)
+      const dias = diasEntre(hoy, limite)
+      const vencido = dias < 0
+      return {
+        id: f.id, salon: f.salon, responsable: f.responsable, telefono: f.telefono,
+        fecha: f.fecha, limite, vencido,
+        saldoCent: total - pagado, totalCent: total, pagadoCent: pagado,
+        estado: vencido ? 'Vencido' : dias === 0 ? 'Vence hoy' : 'Faltan ' + dias + ' día' + (dias === 1 ? '' : 's'),
+        clase: vencido ? 'danger' : dias === 0 ? 'warning' : 'secondary'
+      }
+    })
+    .filter((e) => e.saldoCent > 0)
+    .sort((a, b) => (a.limite < b.limite ? -1 : a.limite > b.limite ? 1 : a.id - b.id))
+}
+
+// GET /caja/espacios/saldos
+// Lista de eventos con saldo pendiente, los de plazo mas cercano (o vencido) primero.
+exports.saldos = async (req, res) => {
+  const hoy = hoyMexico()
+  const eventos = await eventosConSaldo(db, hoy)
+  res.render('saldos', {
+    eventos: eventos.map((e) => ({
+      id: e.id, salon: e.salon, responsable: e.responsable, telefono: e.telefono,
+      fecha: etiquetaCorta(e.fecha), limite: etiquetaCorta(e.limite),
+      total: formatoDinero.format(e.totalCent / 100),
+      pagado: formatoDinero.format(e.pagadoCent / 100),
+      saldo: formatoDinero.format(e.saldoCent / 100),
+      estado: e.estado, clase: e.clase, vencido: e.vencido
+    })),
+    vencidos: eventos.filter((e) => e.vencido).length
+  })
+}
+
+// '2026-12-05' -> '05/12/2026'
+function etiquetaCorta(texto) {
+  const [anio, mes, dia] = texto.split('-')
+  return dia + '/' + mes + '/' + anio
+}
+
+// POST /caja/espacios/eventos/:id/saldo     (llega: metodo, recibido o folio)
+// Registra el pago del saldo: UN solo cobro por el saldo completo (concepto 'saldo_evento') en la
+// caja abierta del cajero. Reglas: el evento sigue apartado, tiene saldo y no ha vencido el plazo.
+// El saldo se recalcula DENTRO de la transaccion (con el evento bloqueado) para que dos cajeros
+// no cobren el mismo saldo dos veces. Nada se guarda si algo falla.
+exports.pagarSaldo = async (req, res) => {
+  const id = Number(req.params.id)
+  const volver = (codigo) => res.redirect('/caja/espacios/eventos/' + id + '?error=' + codigo)
+  const hoy = hoyMexico()
+  const metodo = req.body.metodo
+  if (!METODOS.includes(metodo)) return volver('metodo')
+
+  const cx = await db.getConnection()
+  try {
+    await cx.beginTransaction()
+
+    const sesionId = await sesionAbierta(cx, req.user.id, true)
+    if (!sesionId) {
+      await cx.rollback()
+      return volver('sinCaja')
+    }
+    const [bloqueado] = await cx.query("SELECT id FROM events WHERE id = ? AND status = 'apartado' FOR UPDATE", [id])
+    if (bloqueado.length === 0) {
+      await cx.rollback()
+      return volver('noExiste')
+    }
+    const [evento] = await eventosConSaldo(cx, hoy, id)
+    if (!evento) {
+      await cx.rollback()
+      return volver('liquidado')
+    }
+    if (evento.vencido) {
+      await cx.rollback()
+      return volver('vencido')
+    }
+
+    let recibidoCentavos = null
+    let folio = null
+    if (metodo === 'efectivo') {
+      const recibido = String(req.body.recibido || '').trim()
+      recibidoCentavos = /^\d+(\.\d{1,2})?$/.test(recibido) ? aCentavos(recibido) : NaN
+      if (!Number.isFinite(recibidoCentavos) || recibidoCentavos < evento.saldoCent || recibidoCentavos > 99999999) {
+        await cx.rollback()
+        return volver('efectivo')
+      }
+    } else {
+      folio = String(req.body.folio || '').trim()
+      if (!folio || folio.length > 50) {
+        await cx.rollback()
+        return volver('folio')
+      }
+    }
+
+    await cx.query(
+      `INSERT INTO payments (cash_session_id, kind, concept, method, amount, received_amount, reference, event_id)
+       VALUES (?, 'cobro', 'saldo_evento', ?, ?, ?, ?, ?)`,
+      [sesionId, metodo, evento.saldoCent / 100, recibidoCentavos === null ? null : evento.saldoCent / 100, folio, id]
+    )
+    await cx.commit()
+
+    const cambio = recibidoCentavos === null ? 0 : (recibidoCentavos - evento.saldoCent) / 100
+    return res.redirect('/caja/espacios/eventos/' + id + '?ok=saldo&cambio=' + cambio)
+  } catch (error) {
+    await cx.rollback()
+    throw error
+  } finally {
+    cx.release()
+  }
 }
 
 

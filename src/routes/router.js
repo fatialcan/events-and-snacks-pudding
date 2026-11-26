@@ -6,6 +6,8 @@ const menuController = require('../controllers/menuController')
 const comandasController = require('../controllers/comandasController')
 const cocinaController = require('../controllers/cocinaController')
 const entregasController = require('../controllers/entregasController')
+const limpiezaController = require('../controllers/limpiezaController')
+const garantiasController = require('../controllers/garantiasController')
 const solicitudesController = require('../controllers/SolicitudesController')
 const ofertasController = require('../controllers/ofertasController')
 const cajaController = require('../controllers/cajaController')
@@ -121,6 +123,14 @@ router.get('/solicitudes', soloAdmin, solicitudesController.listar)
 router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar)
 router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
 
+// Garantias y devoluciones de brincolines: solo administrador
+router.get('/garantias', soloAdmin, garantiasController.mostrar)
+router.post('/garantias/:id/aprobar', soloAdmin, garantiasController.aprobar)
+router.post('/garantias/:id/rechazar', soloAdmin, garantiasController.rechazar)
+router.post('/garantias/danos/:id/decidir', soloAdmin, garantiasController.decidirDano)
+router.post('/garantias/afectadas/:id/atender', soloAdmin, garantiasController.atenderAfectada)
+router.post('/garantias/brincolines/:id/reparado', soloAdmin, garantiasController.reparado)
+
 const cocina = [isAuthenticated, requireRole('administrador', 'cocinero')]
 router.get('/cocina', cocina, cocinaController.mostrar)                 // cola compartida
 router.get('/cocina/preparando', cocina, cocinaController.preparando)   // lo que yo estoy cocinando
@@ -133,6 +143,13 @@ const mesero = [isAuthenticated, requireRole('administrador', 'mesero')]
 router.get('/entregas', mesero, entregasController.mostrar)
 router.get('/entregas/eventos', mesero, entregasController.eventos)
 router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
+
+// Limpieza (HU-23): recibe el brincolin que regresa de la renta, lo verifica y lo limpia
+const limpieza = [isAuthenticated, requireRole('administrador', 'limpieza')]
+router.get('/limpieza', limpieza, limpiezaController.mostrar)
+router.post('/limpieza/:id/recibido', limpieza, limpiezaController.recibido)
+router.post('/limpieza/:id/listo', limpieza, limpiezaController.listo)
+router.post('/limpieza/:id/danado', limpieza, limpiezaController.danado)
 
 // Renta de un brincolin (HU-21) y contrato en PDF (HU-22)
 const cajaBrincolines = [isAuthenticated, requireArea('brincolines')]
@@ -149,7 +166,9 @@ router.post('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesCon
 const cajaEspacios = [isAuthenticated, requireArea('espacios')]
 const cajaEspaciosAbierta = [...cajaEspacios, requireCajaAbierta]
 router.get('/caja/espacios', cajaEspaciosAbierta, rentaEspaciosController.agenda)
+router.get('/caja/espacios/saldos', cajaEspacios, rentaEspaciosController.saldos)
 router.get('/caja/espacios/eventos/:id', cajaEspacios, rentaEspaciosController.verEvento)
+router.post('/caja/espacios/eventos/:id/saldo', cajaEspacios, rentaEspaciosController.pagarSaldo)
 router.get('/caja/espacios/eventos/:id/contrato.pdf', cajaEspacios, rentaEspaciosController.contrato)
 router.get('/caja/espacios/:id/apartar', cajaEspaciosAbierta, rentaEspaciosController.mostrarApartar)
 router.post('/caja/espacios/:id/apartar', cajaEspacios, rentaEspaciosController.apartar)

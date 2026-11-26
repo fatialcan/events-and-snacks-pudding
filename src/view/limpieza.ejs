@@ -1,0 +1,63 @@
+<%# Pantalla de Limpieza (HU-23). El controlador (limpiezaController.mostrar) manda:
+    porRecibir, enRevision, conDano (listas de rentas), mensajeOk y mensajeError. %>
+<%- include('partials/head', { titulo: 'Limpieza' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Limpieza' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"></i> Brincolines que regresan a la tienda</h5>
+  <small class="text-muted">Hoy, mañana y rentas atrasadas</small>
+</div>
+
+<h6 class="mt-3"><i class="bi bi-box-arrow-in-down"></i> Por recibir <span class="badge text-bg-secondary"><%= porRecibir.length %></span></h6>
+<% if (porRecibir.length === 0) { %>
+  <p class="text-muted">No hay brincolines por recibir.</p>
+<% } else { %>
+  <div class="brincolin-grid mb-4"><% porRecibir.forEach(r => { %><%- include('partials/limpieza-tarjeta', { r, paso: 'por_recibir' }) %><% }) %></div>
+<% } %>
+
+<h6 class="mt-3"><i class="bi bi-brush"></i> Por verificar y limpiar <span class="badge text-bg-secondary"><%= enRevision.length %></span></h6>
+<% if (enRevision.length === 0) { %>
+  <p class="text-muted">No hay brincolines en revisión.</p>
+<% } else { %>
+  <div class="brincolin-grid mb-4"><% enRevision.forEach(r => { %><%- include('partials/limpieza-tarjeta', { r, paso: 'en_revision' }) %><% }) %></div>
+<% } %>
+
+<% if (conDano.length > 0) { %>
+  <h6 class="mt-3"><i class="bi bi-exclamation-triangle"></i> Con daño, esperando al administrador <span class="badge text-bg-secondary"><%= conDano.length %></span></h6>
+  <div class="brincolin-grid"><% conDano.forEach(r => { %><%- include('partials/limpieza-tarjeta', { r, paso: 'con_dano' }) %><% }) %></div>
+<% } %>
+
+<%- include('partials/layout-fin') %>
+<script src="/js/visor-foto.js"></script>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+
+  // "Tiene daño": se pide la descripcion en una ventana y se manda con el formulario de esa tarjeta
+  document.querySelectorAll('.btn-danado').forEach((boton) => {
+    boton.addEventListener('click', async () => {
+      const { value, isConfirmed } = await Swal.fire({
+        title: '¿Qué daño tiene?',
+        input: 'textarea',
+        inputAttributes: { maxlength: 255 },
+        inputPlaceholder: 'Describe lo que encontraste (ej. rasgadura en el techo)',
+        showCancelButton: true,
+        confirmButtonText: 'Registrar daño',
+        cancelButtonText: 'Cancelar',
+        inputValidator: (texto) => (texto.trim() ? undefined : 'Escribe una descripción')
+      })
+      if (!isConfirmed) return
+      const formulario = boton.closest('form')
+      formulario.querySelector('input[name="descripcion"]').value = value.trim()
+      formulario.submit()
+    })
+  })
+
+  history.replaceState(null, '', location.pathname)
+  setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
+</script>
+</body>
+</html>

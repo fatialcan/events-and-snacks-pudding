@@ -1,0 +1,95 @@
+<%# Saldos pendientes de eventos en salon (HU-30), pantalla del cajero de espacios.
+    El controlador (rentaEspaciosController.saldos) manda: eventos (con saldo > 0, ya ordenados
+    por fecha limite) y vencidos (cuantos tienen el plazo vencido). %>
+<%- include('partials/head', { titulo: 'Saldos pendientes' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Saldos pendientes' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"><i class="bi bi-cash-coin"></i> Saldos pendientes de eventos
+    <span class="badge text-bg-secondary ms-1"><%= eventos.length %></span>
+    <% if (vencidos > 0) { %><span class="badge text-bg-danger ms-1"><%= vencidos %> vencido<%= vencidos === 1 ? '' : 's' %></span><% } %>
+  </h5>
+  <a href="/caja/espacios" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Volver a la disponibilidad</a>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="d-flex flex-wrap gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 320px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="buscar" class="form-control" placeholder="Buscar folio, salón o responsable…">
+    </div>
+    <small class="text-muted align-self-center">El saldo se paga a más tardar 1 día antes del evento.</small>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Evento</th><th>Salón</th><th>Responsable</th><th>Fecha del evento</th>
+          <th class="text-end">Total</th><th class="text-end">Pagado</th><th class="text-end">Saldo</th>
+          <th>Fecha límite</th><th>Estado</th><th class="text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (eventos.length === 0) { %>
+          <tr><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-check2-circle"></i> No hay saldos pendientes</td></tr>
+        <% } %>
+        <% eventos.forEach(e => { %>
+          <tr class="fila-saldo"
+              data-buscar="<%= ('#' + String(e.id).padStart(6, '0') + ' ' + e.id + ' ' + e.salon + ' ' + e.responsable).toLowerCase() %>">
+            <td class="fw-bold text-nowrap">#<%= String(e.id).padStart(6, '0') %></td>
+            <td><%= e.salon %></td>
+            <td><div class="fw-semibold"><%= e.responsable %></div><div class="small text-muted"><%= e.telefono %></div></td>
+            <td class="text-nowrap"><%= e.fecha %></td>
+            <td class="text-end text-nowrap"><%= e.total %></td>
+            <td class="text-end text-nowrap"><%= e.pagado %></td>
+            <td class="text-end fw-bold text-nowrap"><%= e.saldo %></td>
+            <td class="text-nowrap"><%= e.limite %></td>
+            <td class="text-nowrap"><span class="badge text-bg-<%= e.clase %>"><%= e.estado %></span></td>
+            <td class="text-center text-nowrap">
+              <a href="/caja/espacios/eventos/<%= e.id %>" class="btn btn-sm <%= e.vencido ? 'btn-outline-secondary' : 'btn-primary' %>">
+                <% if (e.vencido) { %><i class="bi bi-eye"></i> Ver<% } else { %><i class="bi bi-cash-coin"></i> Pagar saldo<% } %>
+              </a>
+            </td>
+          </tr>
+        <% }) %>
+        <tr id="sin-resultados" class="d-none"><td colspan="10" class="text-center text-muted py-4">Ningún evento coincide con la búsqueda</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  // Busqueda y paginado en el navegador (10 por pagina)
+  const POR_PAGINA = 10
+  const filas = Array.from(document.querySelectorAll('.fila-saldo'))
+  const buscar = document.getElementById('buscar')
+  let pagina = 1
+  function aplicar() {
+    const texto = buscar.value.trim().toLowerCase()
+    const visibles = filas.filter(f => !texto || f.dataset.buscar.includes(texto))
+    const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA))
+    if (pagina > paginas) pagina = paginas
+    const desde = (pagina - 1) * POR_PAGINA
+    filas.forEach(f => f.classList.add('d-none'))
+    visibles.slice(desde, desde + POR_PAGINA).forEach(f => f.classList.remove('d-none'))
+    document.getElementById('sin-resultados').classList.toggle('d-none', visibles.length > 0 || filas.length === 0)
+    document.getElementById('resumen').textContent = visibles.length === 0 ? ''
+      : 'Mostrando ' + (desde + 1) + '–' + Math.min(desde + POR_PAGINA, visibles.length) + ' de ' + visibles.length
+    document.getElementById('ant').disabled = pagina <= 1
+    document.getElementById('sig').disabled = pagina >= paginas
+  }
+  buscar.addEventListener('input', () => { pagina = 1; aplicar() })
+  document.getElementById('ant').addEventListener('click', () => { pagina--; aplicar() })
+  document.getElementById('sig').addEventListener('click', () => { pagina++; aplicar() })
+  aplicar()
+</script>
+</body>
+</html>

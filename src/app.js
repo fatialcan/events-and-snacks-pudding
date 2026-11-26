@@ -28,7 +28,7 @@ app.use((req, res, next) => {
   res.locals.iconoDe = iconoDe // icono por categoria, disponible en todas las vistas
   // Nombres para mostrar en pantalla (en la BD se guardan sin acentos ni espacios)
   res.locals.etiquetas = {
-    roles: { administrador: 'Administrador', cajero: 'Cajero', cocinero: 'Cocinero', mesero: 'Mesero' },
+    roles: { administrador: 'Administrador', cajero: 'Cajero', cocinero: 'Cocinero', mesero: 'Mesero', limpieza: 'Limpieza' },
     areas: { comida_rapida: 'Comida rápida', brincolines: 'Brincolines', espacios: 'Espacios' }
   }
   next()

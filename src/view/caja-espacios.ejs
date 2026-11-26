@@ -1,6 +1,6 @@
 <%# Disponibilidad de salones por fecha (HU-26), pantalla del cajero.
     El controlador (rentaEspaciosController.agenda) manda: fecha, fechaTexto, esHoy, ver,
-    puedeVerTodos, anterior, siguiente, resumen y salones (cada uno con su estado en ESA fecha). %>
+    puedeVerTodos, anterior, siguiente, resumen, saldosPendientes y salones (cada uno con su estado en ESA fecha). %>
 <%- include('partials/head', { titulo: 'Salón de eventos' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Salón de eventos' }) %>
 
@@ -35,7 +35,12 @@
       <% } %>
     </form>
 
-    <div class="ms-auto text-end">
+    <a href="/caja/espacios/saldos" class="btn btn-outline-primary ms-auto">
+      <i class="bi bi-cash-coin"></i> Saldos pendientes
+      <% if (saldosPendientes > 0) { %><span class="badge text-bg-danger ms-1"><%= saldosPendientes %></span><% } %>
+    </a>
+
+    <div class="text-end">
       <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
       <small class="text-muted d-block"><%= resumen.libres %> libre(s) de <%= resumen.total %> salón(es)</small>
       <small class="text-muted"><i class="bi bi-balloon-fill"></i> <%= resumen.brincolinesLibres %> brincolín(es) libre(s) ese día</small>

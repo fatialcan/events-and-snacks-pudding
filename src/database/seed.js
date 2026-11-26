@@ -13,6 +13,7 @@ const usuarios = [
   { name: 'Luis Cajero', email: 'cajero.general@pudding.com', phone: '4451000003', password: 'pudding123', role: 'cajero', areas: ['comida_rapida', 'brincolines', 'espacios'] },
   { name: 'Carlos Cocinero', email: 'cocinero@pudding.com', phone: '4451000004', password: 'pudding123', role: 'cocinero', areas: [] },
   { name: 'Marta Mesera', email: 'mesero@pudding.com', phone: '4451000005', password: 'pudding123', role: 'mesero', areas: [] },
+  { name: 'Laura Limpieza', email: 'limpieza@pudding.com', phone: '4451000007', password: 'pudding123', role: 'limpieza', areas: [] },
   { name: 'Pedro Inactivo', email: 'cajero.inactivo@pudding.com', phone: '4451000006', password: 'pudding123', role: 'cajero', areas: ['comida_rapida'], active: 0 }
 ]
 
