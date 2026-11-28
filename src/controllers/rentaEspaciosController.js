@@ -1,7 +1,7 @@
 const conexion = require('../database/db')
 const { hoyMexico, leerFecha, sumarDias } = require('../utils/fechas')
 const { sesionAbierta, aCentavos } = require('../utils/caja')
-const { SQL_FUERA } = require('../utils/brincolines')
+const { reglaOfrecer, AVISO_SIN_VERIFICAR, SQL_VIENE_DE_OTRA, diaAnterior, sinVerificar } = require('../utils/brincolines')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -87,17 +87,17 @@ exports.agenda = async (req, res) => {
     [fecha]
   )
 
-  // Brincolines libres ese dia. Misma regla que la agenda de brincolines: activo, sin reserva esa
-  // fecha y 'disponible' (Limpieza ya lo dejo listo; en verificacion, en limpieza o danado no se ofrece).
+  // Brincolines libres ese dia. Misma regla que la agenda de brincolines (utils/brincolines.js):
+  // activo, sin reserva esa fecha y que se pueda ofrecer ese dia.
+  const regla = reglaOfrecer(fecha, hoy)
   const [[{ libres: brincolinesLibres }]] = await db.query(
     `SELECT COUNT(*) AS libres
        FROM bouncers b
       WHERE b.active = 1
-        AND b.status = 'disponible'
-        AND NOT ${SQL_FUERA}
+        AND ${regla.sql}
         AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)`,
-    [fecha, fecha]
+    [...regla.params, fecha]
   )
 
   // Estado de cada salon EN ESA FECHA
@@ -160,20 +160,22 @@ async function motivoNoApartable(cx, salon, fecha, hoy) {
   return ''
 }
 
-// Brincolines que se pueden elegir ese dia: activos, 'disponible' (listos por Limpieza) y sin
-// reserva en la agenda unica.
+// Brincolines que se pueden elegir ese dia: activos, que se puedan ofrecer (utils/brincolines.js)
+// y sin reserva en la agenda unica.
 async function brincolinesLibres(cx, fecha, hoy) {
+  const regla = reglaOfrecer(fecha, hoy)
   const [filas] = await cx.query(
-    `SELECT b.id, b.name, b.measures, b.motors, b.image
+    `SELECT b.id, b.name, b.measures, b.motors, b.image, b.status,
+            ${SQL_VIENE_DE_OTRA} AS viene_de_otra
        FROM bouncers b
-      WHERE b.active = 1 AND b.status = 'disponible'
-        AND NOT ${SQL_FUERA}
+      WHERE b.active = 1 AND ${regla.sql}
         AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
       ORDER BY b.name`,
-    [fecha, fecha]
+    [diaAnterior(fecha), ...regla.params, fecha]
   )
-  return filas
+  // 'aviso': regresa de otra renta y podria no estar verificado ni limpio (el cajero avisa al cliente)
+  return filas.map((b) => ({ ...b, aviso: sinVerificar(fecha, hoy, b) ? AVISO_SIN_VERIFICAR : '' }))
 }
 
 // Platillos que se pueden pedir para el evento: el MISMO menu de comida rapida, con el precio
@@ -439,11 +441,12 @@ exports.apartar = async (req, res) => {
 
     // Se bloquean los brincolines elegidos (siempre en orden de id, para que dos cajeros no se
     // esperen el uno al otro) y se comprueba que SIGAN libres ese dia.
+    const regla = reglaOfrecer(fecha, hoy)
     const [brincolines] = await cx.query(
       `SELECT b.id FROM bouncers b
-        WHERE b.id IN (?) AND b.active = 1 AND b.status = 'disponible' AND NOT ${SQL_FUERA}
+        WHERE b.id IN (?) AND b.active = 1 AND ${regla.sql}
         ORDER BY b.id FOR UPDATE`,
-      [elegidos, fecha]
+      [elegidos, ...regla.params]
     )
     const [ocupados] = await cx.query(
       'SELECT bouncer_id FROM bouncer_bookings WHERE booking_date = ? AND bouncer_id IN (?)',

@@ -13,6 +13,18 @@
   opacity: .6;
 }
 
+/* Aviso al cajero dentro de la tarjeta (brincolin que regresa de otra renta): pequeno y discreto */
+.brincolin-card__aviso {
+  font-size: .78rem;
+  line-height: 1.3;
+  color: #664d03;
+  background: #fff3cd;
+  border-left: 3px solid #e0a800;
+  padding: .35rem .5rem;
+  margin-bottom: .6rem;
+}
+.brincolin-card__aviso i { color: #b78103; margin-right: .2rem; }
+
 /* FOTO. Para cambiar su forma, cambia solo aspect-ratio:
      1 / 1  = cuadrada (como el catalogo de referencia)     4 / 3 = mas baja y ancha
    La imagen va en posicion absoluta para que NUNCA estire la tarjeta (aunque la foto sea vertical);

@@ -1,7 +1,7 @@
 const conexion = require('../database/db')
 const { hoyMexico, leerFecha } = require('../utils/fechas')
 const { sesionAbierta, aCentavos } = require('../utils/caja')
-const { SQL_FUERA } = require('../utils/brincolines')
+const { SQL_FUERA, RENTABLES_HOY, AVISO_SIN_VERIFICAR, SQL_VIENE_DE_OTRA, diaAnterior, sinVerificar } = require('../utils/brincolines')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -61,6 +61,7 @@ exports.agenda = async (req, res) => {
     `SELECT b.id, b.name, b.measures, b.motors, b.install_requirements, b.price, b.image, b.status,
             bk.id AS reserva, bk.rental_id, bk.event_id,
             ${SQL_FUERA} AS fuera,
+            ${SQL_VIENE_DE_OTRA} AS viene_de_otra,
             cr.name AS cliente, sp.name AS salon, ce.name AS responsable
        FROM bouncers b
        LEFT JOIN bouncer_bookings bk ON bk.bouncer_id = b.id AND bk.booking_date = ?
@@ -71,7 +72,7 @@ exports.agenda = async (req, res) => {
        LEFT JOIN customers ce        ON ce.id = e.customer_id
       WHERE b.active = 1
       ORDER BY b.name`,
-    [fecha, fecha] // el ? de SQL_FUERA va primero en el texto (es la fecha consultada), el de la agenda despues
+    [fecha, diaAnterior(fecha), fecha] // en el orden en que aparecen los ?: fuera, viene_de_otra y la agenda de esa fecha
   )
 
   // Estado de cada brincolin EN ESA FECHA
@@ -88,18 +89,18 @@ exports.agenda = async (req, res) => {
     } else if (b.status === 'danado') {
       estado = 'no_disponible'
       detalle = 'Dañado, en reparación'
-    } else if (b.fuera) {
-      // Esta rentado y Limpieza aun no lo deja listo: no esta en la tienda, no se ofrece
+    } else if (fecha === hoy && b.fuera) {
+      // Hoy: salio en una renta y Limpieza aun no lo recibe, no esta en la tienda
       estado = 'no_disponible'
-      detalle = 'Fuera de la tienda: aún no regresa o no está listo'
-    } else if (b.status !== 'disponible') {
-      // Solo se ofrece cuando Limpieza lo dejo listo (status 'disponible'), para CUALQUIER fecha:
-      // mientras esta rentado, en verificacion o en limpieza no se ofrece.
+      detalle = 'Fuera de la tienda: aún no regresa'
+    } else if (fecha === hoy && !RENTABLES_HOY.includes(b.status)) {
+      // Hoy tambien cuenta su estado fisico (rentado). Fechas futuras: ya habra regresado y estara listo.
       estado = 'no_disponible'
       detalle = ETIQUETAS_ESTADO[b.status]
     } else {
       estado = 'libre'
-      detalle = ''
+      // Se puede rentar, pero si regresa de otra renta el cajero debe avisarle al cliente
+      detalle = sinVerificar(fecha, hoy, b) ? AVISO_SIN_VERIFICAR : ''
     }
     return {
       id: b.id,
@@ -147,14 +148,17 @@ async function motivoNoRentable(cx, brincolin, fecha, hoy) {
   if (!brincolin || !brincolin.active) return 'Ese brincolín no existe o está dado de baja.'
   if (fecha < hoy) return 'La fecha de la renta no puede ser anterior a hoy.'
   if (brincolin.status === 'danado') return 'Ese brincolín está dañado y no se puede rentar.'
-  if (brincolin.status !== 'disponible') {
-    return 'Ese brincolín no está disponible por ahora (' + ETIQUETAS_ESTADO[brincolin.status].toLowerCase() + ').'
+  // Misma regla de la agenda: fechas futuras solo piden que no este danado; HOY, que ya este en la tienda
+  if (fecha === hoy) {
+    if (!RENTABLES_HOY.includes(brincolin.status)) {
+      return 'Ese brincolín no está disponible hoy (' + ETIQUETAS_ESTADO[brincolin.status].toLowerCase() + ').'
+    }
+    const [fuera] = await cx.query(
+      `SELECT 1 AS fuera FROM bouncers b WHERE b.id = ? AND ${SQL_FUERA}`,
+      [brincolin.id, fecha]
+    )
+    if (fuera.length > 0) return 'Ese brincolín sigue fuera de la tienda: aún no regresa.'
   }
-  const [fuera] = await cx.query(
-    `SELECT 1 AS fuera FROM bouncers b WHERE b.id = ? AND ${SQL_FUERA}`,
-    [brincolin.id, fecha]
-  )
-  if (fuera.length > 0) return 'Ese brincolín sigue fuera de la tienda: aún no regresa o Limpieza no lo ha dejado listo.'
   const [reservas] = await cx.query(
     'SELECT id FROM bouncer_bookings WHERE bouncer_id = ? AND booking_date = ?',
     [brincolin.id, fecha]
@@ -171,12 +175,22 @@ function datosVacios(fecha) {
   }
 }
 
-function pintarFormulario(res, { brincolin, datos, errores, estado = 200 }) {
+async function pintarFormulario(res, { brincolin, datos, errores, estado = 200 }) {
   const total = aCentavos(brincolin.price) + GARANTIA_CENTAVOS
+  // Aviso para el cajero si el brincolin regresa de otra renta (ver utils/brincolines.js)
+  let aviso = ''
+  const hoy = hoyMexico()
+  const fecha = leerFecha(datos.fecha) || hoy
+  const [[previa]] = await db.query(
+    `SELECT ${SQL_VIENE_DE_OTRA} AS viene_de_otra FROM bouncers b WHERE b.id = ?`,
+    [diaAnterior(fecha), brincolin.id]
+  )
+  if (sinVerificar(fecha, hoy, { status: brincolin.status, viene_de_otra: previa ? previa.viene_de_otra : 0 })) aviso = AVISO_SIN_VERIFICAR
   return res.status(estado).render('renta-brincolin-form', {
     brincolin,
     datos,
     errores,
+    aviso,
     hoy: hoyMexico(),
     montos: {
       renta: aCentavos(brincolin.price) / 100,

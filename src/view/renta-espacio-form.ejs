@@ -250,6 +250,9 @@
                          <%= datos.brincolines.includes(String(b.id)) ? 'checked' : '' %>>
                   <span class="form-check-label fw-semibold"><%= b.name %></span>
                 </div>
+                <% if (b.aviso) { %>
+                  <div class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill"></i> <%= b.aviso %></div>
+                <% } %>
               </label>
             </div>
           <% }) %>

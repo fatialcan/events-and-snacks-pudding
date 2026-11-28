@@ -4,7 +4,7 @@ const { aCentavos, leerMonto, resumenSesion } = require('../utils/caja')
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
 const { hoyMexico } = require('../utils/fechas')
-const { SQL_FUERA } = require('../utils/brincolines')
+const { reglaOfrecer } = require('../utils/brincolines')
 
 const MENSAJES_OK = {
   aprobada: 'Garantía devuelta: el movimiento quedó en la caja elegida',
@@ -247,13 +247,13 @@ exports.mostrar = async (req, res) => {
   const librePorFecha = {} // una consulta por fecha distinta, no por renta
   for (const a of afectadas) {
     if (!librePorFecha[a.fecha]) {
+      const regla = reglaOfrecer(a.fecha, hoy)
       const [libres] = await db.query(
       `SELECT b.id, b.name, b.price FROM bouncers b
-        WHERE b.active = 1 AND b.status = 'disponible'
-          AND NOT ${SQL_FUERA}
+        WHERE b.active = 1 AND ${regla.sql}
           AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
         ORDER BY b.name`,
-      [a.fecha, a.fecha]
+      [...regla.params, a.fecha]
       )
       librePorFecha[a.fecha] = libres
     }
@@ -667,13 +667,13 @@ exports.atenderAfectada = async (req, res) => {
     if (esReembolso) {
       diferenciaCent = 0
     } else {
+      const regla = reglaOfrecer(reserva.fecha, hoy)
       const [nuevos] = await cx.query(
         `SELECT b.id, b.name, b.price FROM bouncers b
-          WHERE b.id = ? AND b.active = 1 AND b.status = 'disponible'
-            AND NOT ${SQL_FUERA}
+          WHERE b.id = ? AND b.active = 1 AND ${regla.sql}
             AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
           FOR UPDATE`,
-        [nuevoId, reserva.fecha, reserva.fecha]
+        [nuevoId, ...regla.params, reserva.fecha]
       )
       if (nuevos.length === 0) {
         await cx.rollback()

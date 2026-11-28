@@ -3,6 +3,7 @@
       brincolin -> el brincolin elegido en la agenda
       datos     -> lo capturado (fecha, nombre, telefono, calle, numero, colonia, ciudad, cp, referencias, metodo, recibido, folio)
       errores   -> lista de mensajes (vacia si todo va bien)
+      aviso     -> texto si el brincolin regresa de otra renta y podria no estar limpio ('' si no)
       hoy       -> fecha de hoy (minimo del calendario)
       montos    -> renta, garantia y total, en pesos (el servidor los calcula, no el navegador) %>
 <%- include('partials/head', { titulo: 'Rentar brincolín' }) %>
@@ -36,6 +37,9 @@
   <%# ---------- FORMULARIO ---------- %>
   <div class="col-md-8">
     <div class="card shadow-sm p-4">
+      <% if (aviso) { %>
+        <div class="alert alert-warning"><i class="bi bi-exclamation-triangle-fill"></i> <%= aviso %></div>
+      <% } %>
       <% if (errores.length > 0) { %>
         <div class="alert alert-danger">
           <ul class="mb-0"><% errores.forEach(e => { %><li><%= e %></li><% }) %></ul>

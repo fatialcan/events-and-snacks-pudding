@@ -57,7 +57,7 @@
 
 <div class="brincolin-grid">
   <% brincolines.forEach(b => { %>
-    <div>
+    <div class="h-100">
       <div class="brincolin-card <%= b.estado === 'libre' ? '' : 'brincolin-card--baja' %>">
 
         <div class="brincolin-card__foto">
@@ -82,7 +82,12 @@
           <div class="brincolin-card__precio">$<%= Number(b.price).toFixed(2) %> MXN <small>/ día</small></div>
 
           <% if (b.detalle && b.estado !== 'pasada') { %>
-            <div class="small fw-semibold mb-2"><%= b.detalle %></div>
+            <% if (b.estado === 'libre') { %>
+              <%# Aviso al cajero (brincolin que regresa de otra renta): discreto, no en negritas %>
+              <div class="brincolin-card__aviso"><i class="bi bi-exclamation-triangle-fill"></i> <%= b.detalle %></div>
+            <% } else { %>
+              <div class="small fw-semibold mb-2"><%= b.detalle %></div>
+            <% } %>
           <% } %>
 
           <ul class="brincolin-card__datos">
@@ -91,12 +96,13 @@
             <li><i class="bi bi-tools"></i> <%= b.install_requirements %></li>
           </ul>
 
+          <%# mt-auto: el boton se pega al fondo de la tarjeta y quedan alineados en toda la fila %>
           <% if (b.estado === 'libre') { %>
-            <a href="/caja/brincolines/<%= b.id %>/rentar?fecha=<%= fecha %>" class="btn btn-success btn-sm w-100 mt-2">
+            <a href="/caja/brincolines/<%= b.id %>/rentar?fecha=<%= fecha %>" class="btn btn-success btn-sm w-100 mt-auto">
               <i class="bi bi-calendar-plus"></i> Rentar para esta fecha
             </a>
           <% } else if (b.rentaId) { %>
-            <a href="/caja/brincolines/rentas/<%= b.rentaId %>" class="btn btn-outline-secondary btn-sm w-100 mt-2">
+            <a href="/caja/brincolines/rentas/<%= b.rentaId %>" class="btn btn-outline-secondary btn-sm w-100 mt-auto">
               <i class="bi bi-file-earmark-text"></i> Ver renta y contrato
             </a>
           <% } %>
