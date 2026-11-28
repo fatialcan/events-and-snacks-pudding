@@ -1,5 +1,5 @@
 <%# Garantias y devoluciones (administrador). El controlador (garantiasController.mostrar) manda:
-    pendientes, cajas (cajas abiertas de cajeros), historial, mensajeOk y mensajeError. %>
+    pendientes, salones {pendientes, resueltas}, cajas (cajas abiertas de cajeros), historial, mensajeOk y mensajeError. %>
 <%- include('partials/head', { titulo: 'Garantías y devoluciones' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Garantías y devoluciones' }) %>
 <% const metodos = { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia' } %>
@@ -10,6 +10,10 @@
   <a href="#" role="tab" class="area-tab active" data-bs-toggle="tab" data-bs-target="#tab-garantias">
     <i class="bi bi-arrow-counterclockwise"></i> Garantías por devolver
     <span class="badge <%= pendientes.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= pendientes.length %></span>
+  </a>
+  <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-salones">
+    <i class="bi bi-building"></i> Salones
+    <span class="badge <%= salones.pendientes.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= salones.pendientes.length %></span>
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-danos">
     <i class="bi bi-exclamation-triangle"></i> Daños por decidir
@@ -119,6 +123,140 @@
   </div>
 </div>
 
+</div>
+
+<%# Salones (sprint 7, HU-32): garantias de eventos que el cajero recibio limpios y sin daños %>
+<div class="tab-pane fade" id="tab-salones">
+<div class="card shadow-sm mb-4">
+  <div class="d-flex flex-wrap gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 320px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="sal-buscar" class="form-control" placeholder="Buscar evento, salón o responsable…">
+    </div>
+    <select id="sal-medio" class="form-select form-select-sm" style="max-width: 190px;">
+      <option value="">Todos los medios</option>
+      <option value="efectivo">Efectivo</option>
+      <option value="tarjeta">Tarjeta</option>
+      <option value="transferencia">Transferencia</option>
+    </select>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Evento</th>
+          <th>Salón / Responsable</th>
+          <th>Fecha</th>
+          <th class="text-end">Garantía</th>
+          <th>Medio</th>
+          <th>Solicitó</th>
+          <th style="min-width: 210px;">Caja de devolución</th>
+          <th class="text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (salones.pendientes.length === 0) { %>
+          <tr><td colspan="8" class="text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> No hay garantías de salones por devolver
+          </td></tr>
+        <% } %>
+        <% salones.pendientes.forEach(s => { %>
+          <tr class="fila-salon"
+              data-medio="<%= s.metodo || '' %>"
+              data-buscar="<%= ('#' + String(s.evento).padStart(6, '0') + ' ' + s.evento + ' ' + s.salon + ' ' + s.responsable).toLowerCase() %>">
+            <td class="fw-bold text-nowrap">
+              #<%= String(s.evento).padStart(6, '0') %>
+              <form id="form-salon-<%= s.id %>" method="POST" class="form-garantia">
+                <input type="hidden" name="comentario" value="">
+              </form>
+            </td>
+            <td>
+              <div class="fw-semibold"><%= s.salon %></div>
+              <div class="small text-muted"><%= s.responsable %></div>
+            </td>
+            <td class="text-nowrap"><%= s.fechaEvento %></td>
+            <td class="text-end fw-bold text-nowrap"><%= s.monto %></td>
+            <td class="text-capitalize"><%= s.metodo || '—' %></td>
+            <td class="small text-nowrap"><%= s.solicitante %><br><span class="text-muted"><%= s.fecha %></span></td>
+            <td>
+              <select name="sesion" form="form-salon-<%= s.id %>" class="form-select form-select-sm">
+                <% if (cajas.length === 0) { %>
+                  <option value="">No hay cajas abiertas</option>
+                <% } else { %>
+                  <option value="">Elige una caja…</option>
+                  <% cajas.forEach(c => { %>
+                    <option value="<%= c.id %>"><%= c.cajero %> · abierta <%= c.abierta %></option>
+                  <% }) %>
+                <% } %>
+              </select>
+            </td>
+            <td class="text-center text-nowrap">
+              <button type="submit" form="form-salon-<%= s.id %>" formaction="/garantias/salones/<%= s.id %>/aprobar" class="btn btn-success btn-sm btn-aprobar">
+                <i class="bi bi-check-lg"></i> Aprobar
+              </button>
+              <button type="submit" form="form-salon-<%= s.id %>" formaction="/garantias/salones/<%= s.id %>/rechazar" class="btn btn-outline-danger btn-sm btn-rechazar">
+                <i class="bi bi-x-lg"></i> Rechazar
+              </button>
+            </td>
+          </tr>
+        <% }) %>
+        <tr id="sal-sin-resultados" class="d-none"><td colspan="8" class="text-center text-muted py-4">Ninguna garantía coincide con el filtro</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="sal-resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="sal-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="sal-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
+</div>
+
+<%# Ya resueltas (las ultimas 50) %>
+<% if (salones.resueltas.length > 0) { %>
+<div class="card shadow-sm mb-4">
+  <div class="px-3 py-2 border-bottom fw-semibold small"><i class="bi bi-clock-history"></i> Resueltas recientemente</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Evento</th>
+          <th>Salón / Responsable</th>
+          <th>Resultado</th>
+          <th class="text-end">Monto</th>
+          <th>Medio / Caja</th>
+          <th>Resolvió</th>
+          <th>Comentario</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% salones.resueltas.forEach(r => { %>
+          <tr class="fila-salon-res">
+            <td class="fw-bold text-nowrap">#<%= String(r.evento).padStart(6, '0') %></td>
+            <td><div class="fw-semibold"><%= r.salon %></div><div class="small text-muted"><%= r.responsable %></div></td>
+            <td>
+              <% if (r.aprobada) { %><span class="badge text-bg-success">Devuelta</span>
+              <% } else { %><span class="badge text-bg-danger">Retenida</span><% } %>
+            </td>
+            <td class="text-end text-nowrap"><%= r.monto %></td>
+            <td class="small"><%= r.aprobada ? (r.metodo + ' · caja de ' + r.caja) : '—' %></td>
+            <td class="small text-nowrap"><%= r.revisor %><br><span class="text-muted"><%= r.fecha %></span></td>
+            <td class="small"><%= r.comentario || '—' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="salres-resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="salres-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="salres-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
+</div>
+<% } %>
 </div>
 
 <div class="tab-pane fade" id="tab-danos">
@@ -495,6 +633,24 @@
   }
   inputTexto.addEventListener('input', filtrarPend)
   selectMedio.addEventListener('change', filtrarPend)
+
+  // Salones: buscador, filtro por medio y paginado (la pestaña de resueltas solo se pagina)
+  const salBuscar = document.getElementById('sal-buscar')
+  const salMedio = document.getElementById('sal-medio')
+  const aplicarSal = crearPaginador(
+    Array.from(document.querySelectorAll('.fila-salon')), 'sal',
+    f => (!salBuscar.value.trim() || f.dataset.buscar.includes(salBuscar.value.trim().toLowerCase()))
+      && (!salMedio.value || f.dataset.medio === salMedio.value))
+  function filtrarSal() {
+    const total = aplicarSal(true)
+    document.getElementById('sal-sin-resultados').classList.toggle('d-none',
+      total > 0 || document.querySelectorAll('.fila-salon').length === 0)
+  }
+  salBuscar.addEventListener('input', filtrarSal)
+  salMedio.addEventListener('change', filtrarSal)
+  if (document.getElementById('salres-resumen')) {
+    crearPaginador(Array.from(document.querySelectorAll('.fila-salon-res')), 'salres')
+  }
 
   crearPaginador(Array.from(document.querySelectorAll('.fila-dano')), 'dano')
   const buscarAfe = document.getElementById('afe-buscar')

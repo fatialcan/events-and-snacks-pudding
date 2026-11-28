@@ -2,6 +2,7 @@ const conexion = require('../database/db')
 const { hoyMexico, leerFecha, sumarDias } = require('../utils/fechas')
 const { sesionAbierta, aCentavos } = require('../utils/caja')
 const { reglaOfrecer, AVISO_SIN_VERIFICAR, SQL_VIENE_DE_OTRA, diaAnterior, sinVerificar } = require('../utils/brincolines')
+const { cuentasEvento, CONCEPTOS_PAGO, PLAZO_CANCELAR_HORAS, fueraDePlazo } = require('../utils/eventos')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -30,6 +31,23 @@ const formatoHora = (() => {
     return new Intl.DateTimeFormat('es-MX', { timeStyle: 'short' })
   }
 })()
+
+// Fecha y hora de la entrega / recepcion del salon (HU-32)
+const formatoFechaHora = (() => {
+  try {
+    return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Mexico_City' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+  }
+})()
+
+// Estados del evento (events.status) con su etiqueta y color de insignia
+//   apartado -> (Entregar el salon) en_curso -> (Recibir el salon) finalizado
+const ESTADOS_EVENTO = {
+  apartado: { texto: 'Apartado', clase: 'secondary' },
+  en_curso: { texto: 'En curso', clase: 'primary' },
+  finalizado: { texto: 'Finalizado', clase: 'success' }
+}
 
 // Dias que faltan de 'desde' a 'hasta' (ambas AAAA-MM-DD). Se calcula en UTC para que el
 // horario del servidor no mueva el dia (mismo cuidado que utils/fechas.js).
@@ -121,6 +139,20 @@ exports.agenda = async (req, res) => {
   })
 
   const libres = salones.filter((s) => s.estado === 'libre').length
+
+  // Eventos de esta fecha y los que siguen EN CURSO de dias anteriores (se entrego el salon y nadie
+  // lo ha recibido). El cajero solo ve salones libres, asi que esta tabla es su camino al resumen del
+  // evento: desde ahi entrega o recibe el salon (HU-32), aunque el evento ya este pagado completo.
+  const [eventosDia] = await db.query(
+    `SELECT e.id, e.status, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
+            s.name AS salon, c.name AS responsable, c.phone AS telefono
+       FROM events e
+       JOIN spaces s    ON s.id = e.space_id
+       JOIN customers c ON c.id = e.customer_id
+      WHERE e.event_date = ? OR (e.status = 'en_curso' AND e.event_date < ?)
+      ORDER BY e.event_date, s.capacity, e.id`,
+    [fecha, hoy]
+  )
   // Libres primero (el cajero ofrece de arriba hacia abajo); dentro de cada grupo se conserva
   // el orden por capacidad (Array.sort es estable)
   salones.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
@@ -135,6 +167,16 @@ exports.agenda = async (req, res) => {
     siguiente: sumarDias(fecha, 1),
     resumen: { libres, total: salones.length, brincolinesLibres: Number(brincolinesLibres) },
     saldosPendientes: (await eventosConSaldo(db, hoy)).length,
+    eventos: eventosDia.map((e) => ({
+      id: e.id,
+      salon: e.salon,
+      responsable: e.responsable,
+      telefono: e.telefono,
+      estado: ESTADOS_EVENTO[e.status].texto,
+      clase: ESTADOS_EVENTO[e.status].clase,
+      deOtroDia: e.fecha !== fecha, // sigue en curso desde un dia anterior: falta recibir el salon
+      fecha: etiquetaCorta(e.fecha)
+    })),
     salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre') : salones,
     mensajeError
   })
@@ -541,13 +583,16 @@ async function cargarEvento(id) {
   const [filas] = await db.query(
     `SELECT e.id, e.status, e.event_date, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
             e.space_price, e.deposit_amount, e.created_at,
+            e.delivered_at, e.received_at, e.clean_ok, e.deposit_result,
             s.name AS salon, s.capacity, s.furniture,
             c.name AS responsable, c.phone AS telefono, c.address AS domicilio,
-            u.name AS cajero
+            u.name AS cajero, ue.name AS entrego, ur.name AS recibio
        FROM events e
        JOIN spaces s    ON s.id = e.space_id
        JOIN customers c ON c.id = e.customer_id
        JOIN users u     ON u.id = e.created_by
+       LEFT JOIN users ue ON ue.id = e.delivered_by
+       LEFT JOIN users ur ON ur.id = e.received_by
       WHERE e.id = ?`,
     [id]
   )
@@ -581,37 +626,111 @@ async function cargarEvento(id) {
     [id]
   )
   const entrega = partidas.length > 0 && partidas[0].deliver_at ? formatoHora.format(partidas[0].deliver_at) : ''
-  return { ...filas[0], brincolines, pagos, comida: Number(comida.total), partidas, entrega }
+
+  // ---- Sprint 7 ----
+  // Cuentas netas del evento (ya descuentan lo devuelto si se cancelaron alimentos)
+  const cuentas = await cuentasEvento(db, id)
+  // HU-32: dano del salon (solo existe si no quedo limpio y sin danos) y excedente cobrado
+  const [danos] = await db.query('SELECT description, cost FROM event_damages WHERE event_id = ?', [id])
+  // HU-32: solicitud de devolucion de la garantia (la mas reciente)
+  const [solGarantia] = await db.query(
+    `SELECT status, review_comment FROM approval_requests
+      WHERE event_id = ? AND type = 'devolucion_garantia_evento' ORDER BY id DESC LIMIT 1`,
+    [id]
+  )
+  // HU-33: pedido de alimentos del evento (una sola comanda tipo 'evento') y su ultima solicitud de cancelacion
+  const [pedidos] = await db.query(
+    "SELECT id, status, deliver_at FROM orders WHERE event_id = ? AND type = 'evento' ORDER BY id LIMIT 1",
+    [id]
+  )
+  let solAlimentos = []
+  if (pedidos.length > 0) {
+    ;[solAlimentos] = await db.query(
+      `SELECT status, reason, review_comment FROM approval_requests
+        WHERE order_id = ? AND type = 'cancelacion_alimentos_evento' ORDER BY id DESC LIMIT 1`,
+      [pedidos[0].id]
+    )
+  }
+
+  return {
+    ...filas[0], brincolines, pagos, comida: Number(comida.total), partidas, entrega,
+    cuentas,
+    dano: danos[0] || null,
+    solicitudGarantia: solGarantia[0] || null,
+    pedido: pedidos[0] || null,
+    solicitudAlimentos: solAlimentos[0] || null
+  }
 }
 
-// Montos del evento en centavos. Total = salon + alimentos. Pagado = anticipo / pago completo / saldo
-// (la garantia NO cuenta: se devuelve o se retiene al recibir el salon).
+// Montos del evento en centavos, tomados de las cuentas NETAS (utils/eventos.js).
+// Total = salon + alimentos no cancelados. Pagado = anticipo / saldo / pago completo menos lo que se
+// devolvio por alimentos cancelados. La garantia NO cuenta: se devuelve o se retiene al recibir el salon.
+// 'saldo' puede ser negativo solo mientras se aprueba una devolucion (se pago de mas).
 function montosEvento(evento) {
-  const renta = aCentavos(evento.space_price)
-  const comida = aCentavos(evento.comida)
-  const total = renta + comida
-  const pagado = evento.pagos
-    .filter((p) => ['anticipo_evento', 'saldo_evento', 'pago_total_evento'].includes(p.concept))
-    .reduce((suma, p) => suma + aCentavos(p.amount), 0)
-  const garantia = evento.pagos
-    .filter((p) => p.concept === 'garantia')
-    .reduce((suma, p) => suma + aCentavos(p.amount), 0)
-  return { renta, comida, total, pagado, garantia, saldo: total - pagado }
+  const c = evento.cuentas
+  return { renta: c.renta, comida: c.comida, total: c.total, pagado: c.pagado, garantia: c.garantiaCobrada, saldo: c.saldo }
+}
+
+// Como va la garantia del salon, para mostrarla en el resumen
+function estadoGarantia(evento, m) {
+  if (m.garantia === 0) return { texto: 'Sin garantía cobrada', clase: 'secondary', detalle: '' }
+  if (evento.status !== 'finalizado') return { texto: 'En resguardo hasta recibir el salón', clase: 'secondary', detalle: '' }
+  if (Number(evento.clean_ok) === 0) return { texto: 'Retenida por daños o falta de limpieza', clase: 'danger', detalle: '' }
+  const sol = evento.solicitudGarantia
+  if (!sol) return { texto: 'En resguardo', clase: 'secondary', detalle: '' }
+  if (sol.status === 'pendiente') return { texto: 'Devolución pendiente de aprobación del administrador', clase: 'warning', detalle: '' }
+  if (sol.status === 'aprobada') return { texto: 'Devuelta', clase: 'success', detalle: '' }
+  return { texto: 'Retenida: el administrador no aprobó la devolución', clase: 'danger', detalle: sol.review_comment || '' }
 }
 
 // GET /caja/espacios/eventos/:id
-// Resumen del evento ya apartado: que se pago, que falta y la garantia.
+// Resumen del evento: que se pago, que falta, la garantia y, desde el sprint 7, el cierre del
+// evento (entregar y recibir el salon, HU-32) y la cancelacion de alimentos (HU-33).
 exports.verEvento = async (req, res) => {
   const evento = await cargarEvento(Number(req.params.id))
   if (!evento) {
     return res.status(404).render('error', { titulo: 'Evento no encontrado', mensaje: 'Ese evento no existe.' })
   }
 
+  const hoy = hoyMexico()
   const m = montosEvento(evento)
   const cambio = Number(req.query.cambio)
 
+  // ---- HU-32: que se puede hacer con el salon ahora ----
+  // Entregar: solo el dia del evento, con el evento apartado y el saldo liquidado.
+  let motivoNoEntregar = ''
+  if (evento.status === 'apartado') {
+    if (evento.fecha > hoy) motivoNoEntregar = 'El salón solo se entrega el día del evento.'
+    else if (evento.fecha < hoy) motivoNoEntregar = 'La fecha del evento ya pasó: el salón no se puede entregar.'
+    else if (m.saldo > 0) motivoNoEntregar = 'Hay saldo pendiente: debe liquidarse antes de entregar el salón.'
+  }
+  const garantiaCent = m.garantia
+  const dano = evento.dano
+    ? {
+        descripcion: evento.dano.description,
+        costo: Number(evento.dano.cost),
+        excedente: Math.max(0, aCentavos(evento.dano.cost) - garantiaCent) / 100
+      }
+    : null
+
+  // ---- HU-33: cancelacion de alimentos ----
+  const pedido = evento.pedido
+  const solAl = evento.solicitudAlimentos
+  const alimentos = {
+    hay: Boolean(pedido),
+    estadoPedido: pedido ? pedido.status : null,
+    solicitud: solAl ? { estado: solAl.status, motivo: solAl.reason, comentario: solAl.review_comment } : null,
+    // Solo mientras el evento siga apartado, cocina no haya empezado y no haya otra solicitud pendiente
+    puedeSolicitar: Boolean(evento.status === 'apartado' && pedido && pedido.status === 'pendiente' &&
+                            !(solAl && solAl.status === 'pendiente')),
+    // Menos de 24 h para la entrega: se puede pedir, pero va marcada "fuera de plazo" y decide el administrador
+    limiteHoras: PLAZO_CANCELAR_HORAS,
+    fueraPlazo: Boolean(pedido && fueraDePlazo(pedido.deliver_at))
+  }
+
   res.render('renta-espacio-listo', {
     evento,
+    estadoEvento: ESTADOS_EVENTO[evento.status],
     fechaTexto: etiquetaLarga(evento.fecha),
     limiteSaldo: m.saldo > 0 ? etiquetaLarga(sumarDias(evento.fecha, -DIAS_SALDO)) : '',
     montos: {
@@ -619,7 +738,7 @@ exports.verEvento = async (req, res) => {
       comida: m.comida / 100,
       total: m.total / 100,
       pagado: m.pagado / 100,
-      saldo: m.saldo / 100,
+      saldo: Math.max(0, m.saldo) / 100,
       garantia: m.garantia / 100
     },
     metodo: evento.pagos[0] ? evento.pagos[0].method : '',
@@ -629,8 +748,23 @@ exports.verEvento = async (req, res) => {
     saldoPagado: req.query.ok === 'saldo',
     // HU-30: el saldo se paga mientras el evento siga apartado, tenga saldo y no haya vencido el plazo
     pagoSaldo: evento.pagos.find((p) => p.concept === 'saldo_evento') || null,
-    vencido: m.saldo > 0 && hoyMexico() > sumarDias(evento.fecha, -DIAS_SALDO),
-    puedePagarSaldo: evento.status === 'apartado' && m.saldo > 0 && hoyMexico() <= sumarDias(evento.fecha, -DIAS_SALDO),
+    vencido: m.saldo > 0 && hoy > sumarDias(evento.fecha, -DIAS_SALDO),
+    puedePagarSaldo: evento.status === 'apartado' && m.saldo > 0 && hoy <= sumarDias(evento.fecha, -DIAS_SALDO),
+    // HU-32: entrega y recepcion del salon
+    cierre: {
+      puedeEntregar: evento.status === 'apartado' && motivoNoEntregar === '',
+      motivoNoEntregar,
+      puedeRecibir: evento.status === 'en_curso',
+      entregado: evento.delivered_at ? formatoFechaHora.format(evento.delivered_at) : '',
+      entrego: evento.entrego || '',
+      recibido: evento.received_at ? formatoFechaHora.format(evento.received_at) : '',
+      recibio: evento.recibio || '',
+      limpio: evento.clean_ok === null ? null : Number(evento.clean_ok) === 1,
+      dano,
+      garantia: estadoGarantia(evento, m)
+    },
+    alimentos,
+    mensajeOk: MENSAJES_OK_EVENTO[req.query.ok] || '',
     mensajeError: ERRORES_SALDO[req.query.error] || ''
   })
 }
@@ -638,7 +772,27 @@ exports.verEvento = async (req, res) => {
 
 // ===================== SALDO PENDIENTE DEL EVENTO (HU-30) =====================
 
+// Avisos de exito del resumen del evento (los manda cierreEventosController al redirigir)
+const MENSAJES_OK_EVENTO = {
+  entregado: 'Salón entregado: el evento está en curso',
+  recibido: 'Salón recibido: el evento quedó finalizado',
+  solicitud: 'Solicitud enviada: el administrador la revisará'
+}
+
+// Avisos de error del resumen del evento (HU-30 saldo, HU-32 entrega y recepcion, HU-33 alimentos)
 const ERRORES_SALDO = {
+  noApartado: 'Ese evento ya no está apartado.',
+  noEsHoy: 'El salón solo se entrega el día del evento.',
+  conSaldo: 'Hay saldo pendiente: debe liquidarse antes de entregar el salón.',
+  sinPresente: 'Confirma que el responsable del evento está presente.',
+  noEnCurso: 'Ese evento no está en curso: el salón no se ha entregado o ya se recibió.',
+  limpieza: 'Indica si el salón quedó limpio y sin daños.',
+  danoDescripcion: 'Describe lo que no quedó limpio o el daño (máximo 255 caracteres).',
+  danoCosto: 'Escribe el costo del daño (solo números, hasta 2 decimales; puede ser 0).',
+  sinCajaDano: 'Para cobrar el excedente del daño abre primero tu caja en "Mi caja".',
+  motivo: 'Escribe el motivo de la cancelación (máximo 255 caracteres).',
+  pedidoNoPendiente: 'Ya no se puede cancelar: cocina ya empezó el pedido de alimentos o ya no existe.',
+  yaSolicitada: 'Ese pedido ya tiene una solicitud de cancelación pendiente.',
   metodo: 'Elige la forma de pago.',
   sinCaja: 'Primero abre tu caja en "Mi caja" para poder cobrar.',
   noExiste: 'Ese evento ya no está apartado.',
@@ -649,7 +803,8 @@ const ERRORES_SALDO = {
 }
 
 // Eventos APARTADOS con su saldo calculado (nada del saldo se guarda: se deduce, 3FN):
-//   total = precio del salon + alimentos no cancelados;  saldo = total - lo pagado (anticipo / saldo / pago total).
+//   total = precio del salon + alimentos no cancelados;  saldo = total - lo pagado (anticipo / saldo / pago total,
+//   MENOS lo devuelto de esos conceptos si se cancelaron alimentos: ver utils/eventos.js).
 // La garantia no cuenta: se devuelve o se retiene al recibir el salon.
 // Devuelve solo los que tienen saldo > 0, con su fecha limite (DIAS_SALDO antes del evento) y su estado.
 // Con 'id' devuelve unicamente ese evento (si tiene saldo). 'cx' puede ser el pool o una transaccion.
@@ -660,15 +815,15 @@ async function eventosConSaldo(cx, hoy, id = null) {
             COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
                         FROM orders o JOIN order_items oi ON oi.order_id = o.id
                        WHERE o.event_id = e.id AND o.status <> 'cancelada'), 0) AS comida,
-            COALESCE((SELECT SUM(p.amount) FROM payments p
-                       WHERE p.event_id = e.id AND p.kind = 'cobro'
-                         AND p.concept IN ('anticipo_evento','saldo_evento','pago_total_evento')), 0) AS pagado
+            COALESCE((SELECT SUM(CASE p.kind WHEN 'cobro' THEN p.amount ELSE -p.amount END)
+                        FROM payments p
+                       WHERE p.event_id = e.id AND p.concept IN (?)), 0) AS pagado
        FROM events e
        JOIN spaces s    ON s.id = e.space_id
        JOIN customers c ON c.id = e.customer_id
       WHERE e.status = 'apartado' ${id ? 'AND e.id = ?' : ''}
       ORDER BY e.event_date, e.id`,
-    id ? [id] : []
+    id ? [CONCEPTOS_PAGO, id] : [CONCEPTOS_PAGO]
   )
   return filas
     .map((f) => {
@@ -805,8 +960,8 @@ function clausulas(evento, m, limiteSaldo) {
   lista.push(
     ['Uso y cuidado.', 'El ARRENDATARIO es responsable del salón, del mobiliario y de los brincolines desde su entrega hasta su recepción, se obliga a darles un uso adecuado y a no exceder la capacidad de ' + evento.capacity + ' personas.'],
     ['Menores de edad.', 'No puede haber niños o menores de edad en el salón sin la supervisión de un adulto. El ARRENDATARIO, como responsable del evento, debe permanecer presente durante todo el evento y es responsable de los menores que asistan.'],
-    ['Garantía.', 'Al recibir el salón, el personal del ARRENDADOR verifica su estado. Si se entrega limpio y sin daños, la cuota de garantía se devuelve al ARRENDATARIO. Si presenta daños causados por el ARRENDATARIO o sus invitados, y el daño es mayor a la cuota de garantía, el daño se registra y se le cobra. Si el daño no fue causado por el ARRENDATARIO, no se le cobra y se le devuelve la garantía.'],
-    ['Cancelaciones.', 'Una vez registrado el evento no se admiten cancelaciones.']
+    ['Garantía.', 'Al recibir el salón, el personal del ARRENDADOR verifica su estado en presencia del responsable del evento. Si se entrega limpio y sin daños, la cuota de garantía se devuelve al ARRENDATARIO, previa aprobación del administrador, por el mismo medio de pago con que se cobró. Si presenta daños, la cuota de garantía se retiene y, si el costo del daño es mayor a la cuota, el ARRENDATARIO paga la diferencia.'],
+    ['Cancelaciones.', 'La renta del salón no es reembolsable. Los alimentos pueden cancelarse hasta 24 horas antes de la hora de entrega, siempre que la cocina no haya iniciado su preparación y previa aprobación del administrador; se devolverá únicamente el excedente de lo pagado, por el mismo medio de pago. Pasado ese plazo la cancelación no es un derecho del ARRENDATARIO y solo procede como excepción autorizada por el administrador.']
   )
   // Se numeran en orden, sea cual sea el numero de clausulas (la de alimentos es opcional)
   const ordinales = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA']

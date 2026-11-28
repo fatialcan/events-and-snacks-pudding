@@ -163,7 +163,9 @@ CREATE TABLE events (
   deposit_amount  DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
   status          ENUM('apartado','en_curso','finalizado') NOT NULL DEFAULT 'apartado',
   delivered_at    DATETIME NULL,                    -- entrega del salon al responsable
+  delivered_by    INT UNSIGNED NULL,                -- SPRINT 7: quien lo entrego
   received_at     DATETIME NULL,                    -- recepcion al terminar
+  received_by     INT UNSIGNED NULL,                -- SPRINT 7: quien lo recibio
   clean_ok        TINYINT(1) NULL,                  -- NULL = aun no se revisa
   deposit_result  ENUM('devuelta','retenida') NULL, -- decision sobre la cuota de garantia
   notes           VARCHAR(255) NULL,
@@ -172,7 +174,23 @@ CREATE TABLE events (
   UNIQUE KEY uq_events_space_date (space_id, event_date),
   CONSTRAINT fk_events_space    FOREIGN KEY (space_id)    REFERENCES spaces(id),
   CONSTRAINT fk_events_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
-  CONSTRAINT fk_events_user     FOREIGN KEY (created_by)  REFERENCES users(id)
+  CONSTRAINT fk_events_user     FOREIGN KEY (created_by)  REFERENCES users(id),
+  CONSTRAINT fk_events_deliverer FOREIGN KEY (delivered_by) REFERENCES users(id),
+  CONSTRAINT fk_events_receiver  FOREIGN KEY (received_by)  REFERENCES users(id),
+  -- la hora y quien lo hizo van juntos (los dos o ninguno)
+  CONSTRAINT chk_events_delivery  CHECK ((delivered_at IS NULL) = (delivered_by IS NULL)),
+  CONSTRAINT chk_events_reception CHECK ((received_at  IS NULL) = (received_by  IS NULL))
+);
+
+-- SPRINT 7: dano que el cajero encontro al recibir el salon. Relacion 1 a 1 OPCIONAL con el evento:
+-- solo existe una fila cuando el salon NO quedo limpio y sin danos (igual que rental_damages).
+-- El excedente que se cobra (costo - garantia) NO se guarda: se calcula, y el cobro queda en cash_movements.
+CREATE TABLE event_damages (
+  event_id     INT UNSIGNED PRIMARY KEY,         -- PK y FK a la vez = relacion 1 a 1
+  description  VARCHAR(255) NOT NULL,            -- que paso (limpieza, dano, objeto roto...)
+  cost         DECIMAL(10,2) NOT NULL,           -- costo total del dano; la garantia se descuenta de aqui
+  CONSTRAINT fk_event_damages_event FOREIGN KEY (event_id) REFERENCES events(id),
+  CONSTRAINT chk_event_damages_cost CHECK (cost >= 0)
 );
 
 -- Inventario de brincolines                               
@@ -390,12 +408,14 @@ CREATE TABLE approval_requests (
   --   devolucion_diferencia    -> dano del negocio (HU-24): cambio a un brincolin mas barato
   -- ('devolucion' queda sin uso)
   type            ENUM('cancelacion_comanda','devolucion','cancelacion_alimentos_evento',
-                       'devolucion_garantia','devolucion_pago_completo','devolucion_diferencia') NOT NULL,
+                       'devolucion_garantia','devolucion_pago_completo','devolucion_diferencia',
+                       'devolucion_garantia_evento') NOT NULL,   -- SPRINT 7: garantia de un salon (event_id)
   reason          VARCHAR(255) NOT NULL,
   amount          DECIMAL(10,2) NULL,        -- monto a devolver (puede ser parcial)
   order_id        INT UNSIGNED NULL,         -- comanda o alimentos de evento a cancelar
   payment_id      INT UNSIGNED NULL,         -- pago a devolver
   rental_id       INT UNSIGNED NULL,         -- renta de brincolin a la que pertenece la devolucion
+  event_id        INT UNSIGNED NULL,         -- SPRINT 7: evento al que pertenece la devolucion de garantia del salon
   status          ENUM('pendiente','aprobada','rechazada') NOT NULL DEFAULT 'pendiente',
   requested_by    INT UNSIGNED NOT NULL,
   reviewed_by     INT UNSIGNED NULL,
@@ -406,7 +426,8 @@ CREATE TABLE approval_requests (
   CONSTRAINT fk_requests_rental    FOREIGN KEY (rental_id)    REFERENCES bouncer_rentals(id),
   CONSTRAINT fk_requests_requester FOREIGN KEY (requested_by) REFERENCES users(id),
   CONSTRAINT fk_requests_reviewer  FOREIGN KEY (reviewed_by)  REFERENCES users(id),
-  CONSTRAINT chk_requests_target CHECK (order_id IS NOT NULL OR payment_id IS NOT NULL OR rental_id IS NOT NULL)
+  CONSTRAINT fk_requests_event     FOREIGN KEY (event_id)     REFERENCES events(id),
+  CONSTRAINT chk_requests_target CHECK (order_id IS NOT NULL OR payment_id IS NOT NULL OR rental_id IS NOT NULL OR event_id IS NOT NULL)
 );
 
 -- Todo el dinero de clientes: cobros y devoluciones de las tres lineas de venta.
@@ -454,12 +475,17 @@ CREATE TABLE cash_movements (
   amount           DECIMAL(10,2) NOT NULL,
   reason           VARCHAR(255) NOT NULL,
   rental_id        INT UNSIGNED NULL,        -- SPRINT 6: renta de brincolin cuyo dano (del cliente) origino la entrada
+  event_id         INT UNSIGNED NULL,        -- SPRINT 7: evento en salon cuyo dano (del cliente) origino la entrada
   created_by       INT UNSIGNED NULL,        -- NUEVO: administrador que registró el movimiento
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- una renta tiene como maximo UN cobro de dano (los NULL no cuentan: las demas entradas/salidas no se ven afectadas)
   UNIQUE KEY uq_movements_rental (rental_id),
+  UNIQUE KEY uq_movements_event (event_id),   -- maximo UN cobro de dano por evento
   CONSTRAINT fk_movements_session FOREIGN KEY (cash_session_id) REFERENCES cash_sessions(id),
   CONSTRAINT fk_movements_rental  FOREIGN KEY (rental_id)       REFERENCES bouncer_rentals(id),
   CONSTRAINT fk_movements_creator FOREIGN KEY (created_by)      REFERENCES users(id),  -- NUEVO
-  CONSTRAINT chk_movements_amount CHECK (amount > 0)
+  CONSTRAINT fk_movements_event   FOREIGN KEY (event_id)        REFERENCES events(id),
+  CONSTRAINT chk_movements_amount CHECK (amount > 0),
+  -- un movimiento es de una renta O de un evento, nunca de ambos
+  CONSTRAINT chk_movements_owner  CHECK (rental_id IS NULL OR event_id IS NULL)
 );

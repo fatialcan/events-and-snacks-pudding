@@ -1,19 +1,25 @@
 const conexion = require('../database/db')
 const { aCentavos, sesionAbierta, resumenSesion } = require('../utils/caja')
+const { cuentasEvento, repartirDevolucion, fueraDePlazo, PLAZO_CANCELAR_HORAS } = require('../utils/eventos')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
 
 const MENSAJES_OK = {
   aprobada: 'Solicitud aprobada: la comanda quedó cancelada y la devolución se registró en la caja del cajero',
-  rechazada: 'Solicitud rechazada: la comanda sigue su curso'
+  rechazada: 'Solicitud rechazada: la comanda sigue su curso',
+  aprobadaEvento: 'Alimentos del evento cancelados: el evento no tenía dinero de sobra, no hubo devolución',
+  aprobadaEventoDevuelto: 'Alimentos del evento cancelados y dinero devuelto desde la caja elegida'
 }
 const MENSAJES_ERROR = {
   noExiste: 'La solicitud no existe o ya fue resuelta por otro administrador',
   sinComentario: 'Para rechazar escribe el motivo del rechazo',
   yaNoPendiente: 'La comanda ya no estaba pendiente (cocina la empezó), por eso la solicitud se rechazó automáticamente',
   sinCaja: 'No se puede aprobar: el cajero que la solicitó no tiene una caja abierta. Pídele que abra su caja y vuelve a aprobar.',
-  sinEfectivo: 'No se puede aprobar: en la caja del cajero no hay suficiente efectivo para devolver. Pídele que registre una entrada de efectivo, o rechaza la solicitud.'
+  sinEfectivo: 'No se puede aprobar: en la caja del cajero no hay suficiente efectivo para devolver. Pídele que registre una entrada de efectivo, o rechaza la solicitud.',
+  cajaElegida: 'Elige la caja de un cajero que la tenga abierta para devolver el dinero al cliente. Si ya la cerró, elige otra.',
+  sinEfectivoEvento: 'La caja elegida no tiene suficiente efectivo para esa devolución. Elige otra caja o pídele al cajero que registre una entrada.',
+  noAlcanza: 'No se puede aprobar: lo pagado por el evento no alcanza para calcular la devolución. Revisa los cobros del evento.'
 }
 
 const formatoFecha = (() => {
@@ -98,44 +104,97 @@ exports.solicitarCancelacion = async (req, res) => {
 exports.listar = async (req, res) => {
   const [pendientes] = await db.query(
     `SELECT ar.id, ar.type, ar.reason, ar.created_at, o.id AS comanda, o.type AS tipo_comanda,
-            o.table_number, o.customer_name, o.status AS estado_comanda,
+            o.table_number, o.customer_name, o.status AS estado_comanda, o.event_id, o.deliver_at,
+            s.name AS salon, cl.name AS responsable,
             solicitante.name AS solicitante, ${SQL_TOTAL} AS total,
             (SELECT p.method FROM payments p
               WHERE p.order_id = o.id AND p.kind = 'cobro' ORDER BY p.id LIMIT 1) AS metodo_pago
        FROM approval_requests ar
        JOIN orders o ON o.id = ar.order_id
        JOIN users solicitante ON solicitante.id = ar.requested_by
-      WHERE ar.status = 'pendiente'
+       LEFT JOIN events ev ON ev.id = o.event_id
+       LEFT JOIN spaces s ON s.id = ev.space_id
+       LEFT JOIN customers cl ON cl.id = ev.customer_id
+      WHERE ar.status = 'pendiente' AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')
       ORDER BY ar.created_at ASC, ar.id ASC`
   )
   const [resueltas] = await db.query(
     `SELECT ar.id, ar.status, ar.reason, ar.review_comment, ar.reviewed_at,
-            o.id AS comanda, solicitante.name AS solicitante, revisor.name AS revisor
+            ar.amount, o.id AS comanda, o.type AS tipo_comanda, s.name AS salon,
+            solicitante.name AS solicitante, revisor.name AS revisor
        FROM approval_requests ar
        JOIN orders o ON o.id = ar.order_id
        JOIN users solicitante ON solicitante.id = ar.requested_by
        LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
-      WHERE ar.status <> 'pendiente'
+       LEFT JOIN events ev ON ev.id = o.event_id
+       LEFT JOIN spaces s ON s.id = ev.space_id
+      WHERE ar.status <> 'pendiente' AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')
       ORDER BY ar.reviewed_at DESC, ar.id DESC
       LIMIT 15`
   )
 
-  const destino = (r) => (r.tipo_comanda === 'aqui' ? 'Mesa ' + r.table_number : 'Para llevar')
+  const destino = (r) => {
+    if (r.tipo_comanda === 'evento') return 'Evento · ' + r.salon
+    return r.tipo_comanda === 'aqui' ? 'Mesa ' + r.table_number : 'Para llevar'
+  }
 
-  res.render('solicitudes', {
-    pendientes: pendientes.map((r) => ({
+  // Alimentos de un EVENTO: se calcula cuanto dinero SOBRARIA al quitar esta comida
+  // (pagado neto - nuevo total, si es positivo) y por que medios se devolveria.
+  // Una comanda normal se devuelve completa por su medio, desde la caja de quien la pidio.
+  const pendientesVista = []
+  for (const r of pendientes) {
+    const fila = {
       id: r.id,
       comanda: r.comanda,
+      esEvento: r.tipo_comanda === 'evento',
       destino: destino(r),
-      cliente: r.customer_name,
+      cliente: r.tipo_comanda === 'evento' ? r.responsable : r.customer_name,
       total: formatoDinero.format(Number(r.total)),
       metodo: r.metodo_pago,
       motivo: r.reason,
       solicitante: r.solicitante,
-      fecha: formatoFecha.format(r.created_at)
-    })),
+      fecha: formatoFecha.format(r.created_at),
+      devolucion: formatoDinero.format(Number(r.total)),   // monto a devolver (texto)
+      medios: r.metodo_pago || '',                          // medios de la devolucion (texto)
+      pideCaja: false,
+      noAlcanza: false,
+      // Alimentos de evento pedidos con menos de 24 h para la entrega: el administrador decide la excepcion
+      fueraPlazo: r.tipo_comanda === 'evento' && fueraDePlazo(r.deliver_at, r.created_at),
+      limiteHoras: PLAZO_CANCELAR_HORAS,
+      entrega: r.deliver_at ? formatoFecha.format(r.deliver_at) : ''
+    }
+    if (fila.esEvento) {
+      const cuentas = await cuentasEvento(db, r.event_id)
+      const nuevoTotal = cuentas.total - aCentavos(r.total)
+      const excedente = Math.max(0, cuentas.pagado - nuevoTotal)
+      fila.devolucion = formatoDinero.format(excedente / 100)
+      fila.pideCaja = excedente > 0
+      if (excedente > 0) {
+        const partes = await repartirDevolucion(db, r.event_id, excedente)
+        if (partes) fila.medios = partes.map((p) => p.method).join(' y ')
+        else fila.noAlcanza = true
+      } else {
+        fila.medios = ''
+      }
+    }
+    pendientesVista.push(fila)
+  }
+
+  res.render('solicitudes', {
+    pendientes: pendientesVista,
+    // Cajas abiertas de cajeros: de ahi sale el dinero que se devuelve en un evento
+    cajas: (await db.query(
+      `SELECT cs.id, u.name AS cajero, cs.opened_at
+         FROM cash_sessions cs
+         JOIN users u ON u.id = cs.user_id
+         JOIN roles ro ON ro.id = u.role_id
+        WHERE cs.closed_at IS NULL AND ro.name = 'cajero'
+        ORDER BY cs.opened_at ASC`
+    ))[0].map((c) => ({ id: c.id, cajero: c.cajero, abierta: formatoFecha.format(c.opened_at) })),
     resueltas: resueltas.map((r) => ({
       comanda: r.comanda,
+      destino: r.tipo_comanda === 'evento' ? 'Evento · ' + r.salon : '',
+      monto: r.amount === null ? '' : formatoDinero.format(Number(r.amount)),
       estado: r.status,
       motivo: r.reason,
       comentario: r.review_comment,
@@ -151,8 +210,12 @@ exports.listar = async (req, res) => {
 // Aprobar y rechazar comparten el inicio: tomar la solicitud pendiente BLOQUEADA, para que
 // dos administradores no la resuelvan a la vez. Devuelve null si ya no esta pendiente.
 async function tomarSolicitud(cx, id) {
+  // Solo solicitudes de comandas o de alimentos de evento (las de brincolines y salones tienen su pantalla)
   const [filas] = await cx.query(
-    `SELECT id, order_id, requested_by FROM approval_requests WHERE id = ? AND status = 'pendiente' FOR UPDATE`, [id]
+    `SELECT ar.id, ar.order_id, ar.requested_by, o.event_id
+       FROM approval_requests ar JOIN orders o ON o.id = ar.order_id
+      WHERE ar.id = ? AND ar.status = 'pendiente'
+        AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento') FOR UPDATE`, [id]
   )
   return filas.length ? filas[0] : null
 }
@@ -177,6 +240,11 @@ exports.aprobar = async (req, res) => {
       return res.redirect('/solicitudes?error=noExiste')
     }
 
+    // Alimentos de un evento: se bloquea el evento (los cobros del salon esperan) antes de tocar dinero
+    if (solicitud.event_id) {
+      await cx.query('SELECT id FROM events WHERE id = ? FOR UPDATE', [solicitud.event_id])
+    }
+
     // UPDATE con el estado anterior en el WHERE: solo se cancela si sigue 'pendiente'
     const [cancelada] = await cx.query(
       `UPDATE orders SET status = 'cancelada', cancelled_at = NOW()
@@ -197,7 +265,64 @@ exports.aprobar = async (req, res) => {
       return res.redirect('/solicitudes?error=yaNoPendiente')
     }
 
-    // ---- Devolucion del dinero ----
+    // ---- Alimentos de un EVENTO ----
+    // El dinero no se devuelve completo: solo lo que SOBRA al quitar la comida (lo pagado, neto de
+    // devoluciones, menos el nuevo total del evento). Si no sobra nada, no se devuelve nada.
+    // El administrador elige la caja abierta de un cajero (el cliente se presenta en alguna) y la
+    // devolucion se parte por los medios con que se pago el evento (utils/eventos.repartirDevolucion).
+    if (solicitud.event_id) {
+      const cuentas = await cuentasEvento(cx, solicitud.event_id) // ya sin esta comida: la cancelacion va en la misma transaccion
+      const excedente = Math.max(0, -cuentas.saldo)
+
+      if (excedente > 0) {
+        const sesionElegida = Number(req.body.sesion)
+        const [cajas] = await cx.query(
+          `SELECT cs.id FROM cash_sessions cs
+             JOIN users u ON u.id = cs.user_id
+             JOIN roles ro ON ro.id = u.role_id
+            WHERE cs.id = ? AND cs.closed_at IS NULL AND ro.name = 'cajero' FOR UPDATE`,
+          [sesionElegida]
+        )
+        if (cajas.length === 0) {
+          await cx.rollback() // deshace tambien la cancelacion
+          return res.redirect('/solicitudes?error=cajaElegida')
+        }
+
+        const partes = await repartirDevolucion(cx, solicitud.event_id, excedente)
+        if (!partes) {
+          await cx.rollback()
+          return res.redirect('/solicitudes?error=noAlcanza')
+        }
+
+        const enEfectivo = partes.filter((p) => p.method === 'efectivo').reduce((t, p) => t + p.centavos, 0)
+        if (enEfectivo > 0) {
+          const resumen = await resumenSesion(cx, sesionElegida)
+          if (enEfectivo > resumen.saldo) {
+            await cx.rollback()
+            return res.redirect('/solicitudes?error=sinEfectivoEvento')
+          }
+        }
+
+        for (const parte of partes) {
+          await cx.query(
+            `INSERT INTO payments (cash_session_id, kind, concept, method, amount, event_id, approval_request_id)
+             VALUES (?, 'devolucion', ?, ?, ?, ?, ?)`,
+            [sesionElegida, parte.concept, parte.method, parte.centavos / 100, solicitud.event_id, id]
+          )
+        }
+      }
+
+      await cx.query(
+        `UPDATE approval_requests
+            SET status = 'aprobada', reviewed_by = ?, reviewed_at = NOW(), review_comment = ?, amount = ?
+          WHERE id = ?`,
+        [req.user.id, comentario, excedente > 0 ? excedente / 100 : null, id]
+      )
+      await cx.commit()
+      return res.redirect('/solicitudes?ok=' + (excedente > 0 ? 'aprobadaEventoDevuelto' : 'aprobadaEvento'))
+    }
+
+    // ---- Devolucion del dinero (comanda normal) ----
     // El pago original de la comanda (el cobro): de ahi salen el medio de pago y el monto.
     const [cobros] = await cx.query(
       `SELECT id, method, amount FROM payments

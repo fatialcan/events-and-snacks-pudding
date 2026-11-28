@@ -22,7 +22,8 @@ const { subirFoto: subirFotoBrincolin } = require('../middlewares/uploadBrincoli
 const { subirFoto: subirFotoSalon } = require('../middlewares/uploadSalon')
 const { requireCajaAbierta } = require('../middlewares/cajaAbierta')
 const movimientosController = require('../controllers/movimientosController')
-
+const cierreEventosController = require('../controllers/cierreEventosController')
+const garantiasSalonesController = require('../controllers/garantiasSalonesController')
 const { isAuthenticated } = authController
 
 
@@ -124,6 +125,8 @@ router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar
 router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
 
 // Garantias y devoluciones de brincolines: solo administrador
+router.post('/garantias/salones/:id/aprobar', soloAdmin, garantiasSalonesController.aprobar)
+router.post('/garantias/salones/:id/rechazar', soloAdmin, garantiasSalonesController.rechazar)
 router.get('/garantias', soloAdmin, garantiasController.mostrar)
 router.post('/garantias/:id/aprobar', soloAdmin, garantiasController.aprobar)
 router.post('/garantias/:id/rechazar', soloAdmin, garantiasController.rechazar)
@@ -172,6 +175,9 @@ router.get('/caja/espacios', cajaEspaciosAbierta, rentaEspaciosController.agenda
 router.get('/caja/espacios/saldos', cajaEspacios, rentaEspaciosController.saldos)
 router.get('/caja/espacios/eventos/:id', cajaEspacios, rentaEspaciosController.verEvento)
 router.post('/caja/espacios/eventos/:id/saldo', cajaEspacios, rentaEspaciosController.pagarSaldo)
+router.post('/caja/espacios/eventos/:id/entregar', cajaEspacios, cierreEventosController.entregar)
+router.post('/caja/espacios/eventos/:id/recibir', cajaEspacios, cierreEventosController.recibir)
+router.post('/caja/espacios/eventos/:id/cancelar-alimentos', cajaEspacios, cierreEventosController.solicitarCancelacionAlimentos)
 router.get('/caja/espacios/eventos/:id/contrato.pdf', cajaEspacios, rentaEspaciosController.contrato)
 router.get('/caja/espacios/:id/apartar', cajaEspaciosAbierta, rentaEspaciosController.mostrarApartar)
 router.post('/caja/espacios/:id/apartar', cajaEspacios, rentaEspaciosController.apartar)

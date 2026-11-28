@@ -1,7 +1,12 @@
-<%# Resumen de un evento ya apartado (HU-27). Lleva el boton del contrato en PDF (HU-31).
-    El controlador (rentaEspaciosController.verEvento) manda: evento, fechaTexto, limiteSaldo,
-    montos (renta, comida, total, pagado, saldo, garantia), metodo, folio, cambio, recienCreado,
-    saldoPagado, pagoSaldo, vencido, puedePagarSaldo (HU-30) y mensajeError. %>
+<%# Resumen de un evento en salon. Lleva el contrato en PDF (HU-31), el pago del saldo (HU-30) y, desde el
+    sprint 7, el CIERRE del evento: entregar y recibir el salon (HU-32) y solicitar la cancelacion de los
+    alimentos (HU-33).
+    El controlador (rentaEspaciosController.verEvento) manda: evento, estadoEvento, fechaTexto, limiteSaldo,
+    montos (renta, comida, total, pagado, saldo, garantia), metodo, folio, cambio, recienCreado, saldoPagado,
+    pagoSaldo, vencido, puedePagarSaldo, cierre, alimentos, mensajeOk y mensajeError.
+      cierre   = { puedeEntregar, motivoNoEntregar, puedeRecibir, entregado, entrego, recibido, recibio,
+                   limpio, dano, garantia }
+      alimentos = { hay, estadoPedido, solicitud, puedeSolicitar, limiteHoras, fueraPlazo } %>
 <%- include('partials/head', { titulo: 'Evento apartado' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Evento apartado' }) %>
 <% const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1) %>
@@ -31,6 +36,7 @@
 
   <table class="table table-sm mb-3">
     <tr><th class="w-50">Folio</th><td>#<%= String(evento.id).padStart(6, '0') %></td></tr>
+    <tr><th>Estado del evento</th><td><span class="badge text-bg-<%= estadoEvento.clase %>"><%= estadoEvento.texto %></span></td></tr>
     <tr><th>Salón</th><td><%= evento.salon %> (<%= evento.capacity %> personas)</td></tr>
     <tr><th>Fecha</th><td><%= mayus(fechaTexto) %> · de 10:00 am a 10:00 pm</td></tr>
     <tr><th>Responsable</th><td><%= evento.responsable %> · <%= evento.telefono %></td></tr>
@@ -44,6 +50,14 @@
             <% evento.partidas.forEach(a => { %><div><%= a.quantity %> × <%= a.name %></div><% }) %>
             <% if (evento.entrega) { %><div class="small text-muted">Entrega a las <%= evento.entrega %></div><% } %>
             <div class="fw-semibold"><%= dinero(montos.comida) %></div>
+            <% if (alimentos.solicitud && alimentos.solicitud.estado === 'pendiente') { %>
+              <span class="badge text-bg-warning"><i class="bi bi-hourglass-split"></i> Cancelación solicitada: espera al administrador</span>
+            <% } %>
+          </td></tr>
+    <% } else if (alimentos.estadoPedido === 'cancelada') { %>
+      <tr><th>Alimentos</th>
+          <td><span class="badge text-bg-secondary">Cancelados</span>
+            <% if (alimentos.solicitud && alimentos.solicitud.motivo) { %><div class="small text-muted">Motivo: <%= alimentos.solicitud.motivo %></div><% } %>
           </td></tr>
     <% } %>
     <tr class="fw-bold"><th>Total del evento</th><td><%= dinero(montos.total) %></td></tr>
@@ -66,11 +80,51 @@
       <tr><th>Pago del saldo</th>
           <td><%= dinero(Number(pagoSaldo.amount)) %> · <%= metodos[pagoSaldo.method] || '' %><%= pagoSaldo.reference ? ' · folio ' + pagoSaldo.reference : '' %></td></tr>
     <% } %>
+
+    <%# ---------- HU-32: entrega y recepcion del salon ---------- %>
+    <% if (cierre.entregado) { %>
+      <tr><th>Salón entregado</th><td><%= cierre.entregado %> · <%= cierre.entrego %></td></tr>
+    <% } %>
+    <% if (cierre.recibido) { %>
+      <tr><th>Salón recibido</th><td><%= cierre.recibido %> · <%= cierre.recibio %></td></tr>
+      <tr><th>Revisión del salón</th>
+          <td>
+            <% if (cierre.limpio) { %>
+              <span class="badge text-bg-success"><i class="bi bi-check-circle"></i> Limpio y sin daños</span>
+            <% } else { %>
+              <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle"></i> Con daños o sin limpiar</span>
+              <% if (cierre.dano) { %>
+                <div class="small mt-1"><%= cierre.dano.descripcion %></div>
+                <div class="small text-muted">
+                  Costo del daño: <%= dinero(cierre.dano.costo) %>
+                  <% if (cierre.dano.excedente > 0) { %>
+                    · excedente cobrado en efectivo: <strong><%= dinero(cierre.dano.excedente) %></strong>
+                  <% } else { %>
+                    · no rebasa la garantía: sin cobro extra
+                  <% } %>
+                </div>
+              <% } %>
+            <% } %>
+          </td></tr>
+    <% } %>
+    <% if (montos.garantia > 0) { %>
+      <tr><th>Garantía</th>
+          <td><span class="badge text-bg-<%= cierre.garantia.clase %>"><%= cierre.garantia.texto %></span>
+            <% if (cierre.garantia.detalle) { %><div class="small text-muted">Motivo: <%= cierre.garantia.detalle %></div><% } %>
+          </td></tr>
+    <% } %>
   </table>
 
   <% if (vencido) { %>
     <div class="alert alert-danger py-2 small">
       Venció el plazo para pagar el saldo (<%= limiteSaldo %>): el pago ya no se puede registrar en el sistema.
+    </div>
+  <% } %>
+
+  <%# Cancelacion de alimentos rechazada: el cajero ve el motivo del administrador %>
+  <% if (alimentos.solicitud && alimentos.solicitud.estado === 'rechazada') { %>
+    <div class="alert alert-secondary py-2 small">
+      <i class="bi bi-x-circle"></i> El administrador rechazó cancelar los alimentos<%= alimentos.solicitud.comentario ? ': ' + alimentos.solicitud.comentario : '' %>.
     </div>
   <% } %>
 
@@ -80,6 +134,29 @@
         <i class="bi bi-cash-coin"></i> Pagar saldo (<%= dinero(montos.saldo) %>)
       </button>
     <% } %>
+
+    <%# HU-32: Entregar (evento apartado) o Recibir (evento en curso) %>
+    <% if (cierre.puedeEntregar) { %>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-entregar">
+        <i class="bi bi-key-fill"></i> Entregar el salón
+      </button>
+    <% } else if (evento.status === 'apartado') { %>
+      <button type="button" class="btn btn-primary" disabled><i class="bi bi-key-fill"></i> Entregar el salón</button>
+      <div class="small text-muted text-center"><%= cierre.motivoNoEntregar %></div>
+    <% } %>
+    <% if (cierre.puedeRecibir) { %>
+      <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#modal-recibir">
+        <i class="bi bi-box-arrow-in-down"></i> Recibir el salón
+      </button>
+    <% } %>
+
+    <%# HU-33: cancelar los alimentos (solo si cocina aun no empieza el pedido) %>
+    <% if (alimentos.puedeSolicitar) { %>
+      <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-cancelar-alimentos">
+        <i class="bi bi-x-circle"></i> Solicitar cancelación de alimentos
+      </button>
+    <% } %>
+
     <a href="/caja/espacios/eventos/<%= evento.id %>/contrato.pdf" target="_blank" rel="noopener" class="btn btn-primary">
       <i class="bi bi-file-earmark-pdf"></i> Contrato del evento (PDF)
     </a>
@@ -131,18 +208,130 @@
 </div>
 <% } %>
 
+<% if (cierre.puedeEntregar) { %>
+<%# Entregar el salon (HU-32): el responsable debe estar presente %>
+<div class="modal fade" id="modal-entregar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="/caja/espacios/eventos/<%= evento.id %>/entregar" class="modal-content" id="form-entregar">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-key-fill"></i> Entregar el salón</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Salón <strong><%= evento.salon %></strong> para <strong><%= evento.responsable %></strong>.</p>
+        <p class="small text-muted">El evento pasará a <strong>En curso</strong>. Se entrega a partir de las 10:00 am y debe devolverse a más tardar a las 10:00 pm.</p>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="presente" value="si" id="entregar-presente">
+          <label class="form-check-label" for="entregar-presente">El responsable del evento está presente en la entrega</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Entregar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
+<% if (cierre.puedeRecibir) { %>
+<%# Recibir el salon (HU-32): limpio y sin danos -> se pide devolver la garantia; con danos -> se retiene %>
+<div class="modal fade" id="modal-recibir" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="/caja/espacios/eventos/<%= evento.id %>/recibir" class="modal-content" id="form-recibir">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-box-arrow-in-down"></i> Recibir el salón</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-3">Revisa el salón junto con el responsable. Garantía cobrada: <strong><%= dinero(montos.garantia) %></strong>.</p>
+
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="presente" value="si" id="recibir-presente">
+          <label class="form-check-label" for="recibir-presente">El responsable del evento está presente en la recepción</label>
+        </div>
+
+        <div class="mb-3">
+          <div class="form-label mb-1">¿El salón quedó limpio y sin daños?</div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="limpio" value="si" id="limpio-si">
+            <label class="form-check-label" for="limpio-si">Sí: se pide devolver la garantía (la aprueba el administrador)</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="limpio" value="no" id="limpio-no">
+            <label class="form-check-label" for="limpio-no">No: se retiene la garantía</label>
+          </div>
+        </div>
+
+        <div id="grupo-dano" hidden>
+          <div class="mb-3">
+            <label for="descripcion" class="form-label">¿Qué pasó?</label>
+            <input type="text" class="form-control" id="descripcion" name="descripcion" maxlength="255" autocomplete="off"
+                   placeholder="Ej. dos sillas rotas, manteles manchados">
+          </div>
+          <div class="mb-2">
+            <label for="costo" class="form-label">Costo del daño</label>
+            <div class="input-group">
+              <span class="input-group-text">$</span>
+              <input type="text" inputmode="decimal" class="form-control" id="costo" name="costo" placeholder="0.00" autocomplete="off">
+            </div>
+          </div>
+          <div class="alert alert-light border small py-2 mb-0" id="aviso-dano"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-warning"><i class="bi bi-check-lg"></i> Registrar recepción</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
+<% if (alimentos.puedeSolicitar) { %>
+<%# Solicitar cancelar el pedido de alimentos (HU-33): el administrador la aprueba o rechaza %>
+<div class="modal fade" id="modal-cancelar-alimentos" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="/caja/espacios/eventos/<%= evento.id %>/cancelar-alimentos" class="modal-content" id="form-cancelar-alimentos">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-x-circle"></i> Cancelar los alimentos del evento</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Se cancela todo el pedido de alimentos (<%= dinero(montos.comida) %>). Solo es posible mientras cocina no lo haya empezado, y lo aprueba el administrador. Si ya se había pagado de más, se devuelve la diferencia. Debe pedirse con al menos <%= alimentos.limiteHoras %> horas de anticipación a la entrega.</p>
+        <% if (alimentos.fueraPlazo) { %>
+          <div class="alert alert-warning py-2 small">
+            <i class="bi bi-exclamation-triangle"></i> Faltan menos de <%= alimentos.limiteHoras %> horas para la entrega: la solicitud se enviará
+            <strong>fuera de plazo</strong> y el administrador decidirá si la acepta, porque los insumos ya pudieron comprarse.
+          </div>
+        <% } %>
+        <label for="motivo" class="form-label">Motivo</label>
+        <input type="text" class="form-control" id="motivo" name="motivo" maxlength="255" autocomplete="off">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Volver</button>
+        <button type="submit" class="btn btn-danger"><i class="bi bi-send"></i> Enviar solicitud</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
 <%- include('partials/layout-fin') %>
 <script>
-  <% if (mensajeError) { %>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 2200, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>
   history.replaceState(null, '', location.pathname)
+
+  const dinero = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
 
   <% if (puedePagarSaldo) { %>
   // Pago del saldo: efectivo pide lo recibido y calcula el cambio; tarjeta/transferencia piden el folio
   const SALDO_CENT = Math.round(<%= montos.saldo %> * 100)
   const form = document.getElementById('form-saldo')
-  const dinero = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
   function actualizarPago() {
     const efectivo = form.metodo.value === 'efectivo'
     document.getElementById('grupo-recibido').hidden = !efectivo
@@ -165,6 +354,56 @@
     }
   })
   actualizarPago()
+  <% } %>
+
+  <% if (cierre.puedeEntregar) { %>
+  // Entregar: el responsable debe estar presente (el servidor lo vuelve a validar)
+  document.getElementById('form-entregar').addEventListener('submit', e => {
+    if (!e.target.presente.checked) {
+      e.preventDefault()
+      Swal.fire({ icon: 'warning', title: 'Confirma que el responsable está presente' })
+    }
+  })
+  <% } %>
+
+  <% if (cierre.puedeRecibir) { %>
+  // Recibir: si NO quedo limpio y sin danos se piden descripcion y costo, y se avisa cuanto se cobra
+  const GARANTIA_CENT = Math.round(<%= montos.garantia %> * 100)
+  const formRecibir = document.getElementById('form-recibir')
+  function actualizarRecepcion() {
+    const conDano = formRecibir.limpio.value === 'no'
+    document.getElementById('grupo-dano').hidden = !conDano
+    if (!conDano) return
+    const costo = parseFloat(formRecibir.costo.value)
+    const cent = Number.isFinite(costo) ? Math.round(costo * 100) : 0
+    const excedente = Math.max(0, cent - GARANTIA_CENT)
+    document.getElementById('aviso-dano').innerHTML = excedente > 0
+      ? 'La garantía (' + dinero(GARANTIA_CENT / 100) + ') se retiene. <strong>Cobra ' + dinero(excedente / 100) +
+        ' en efectivo</strong> al responsable: entra a tu caja y necesitas tenerla abierta.'
+      : 'La garantía (' + dinero(GARANTIA_CENT / 100) + ') se retiene. El daño no la rebasa: sin cobro extra.'
+  }
+  formRecibir.querySelectorAll('[name=limpio]').forEach(r => r.addEventListener('change', actualizarRecepcion))
+  formRecibir.costo.addEventListener('input', actualizarRecepcion)
+  formRecibir.addEventListener('submit', e => {
+    const avisar = titulo => { e.preventDefault(); Swal.fire({ icon: 'warning', title: titulo }) }
+    if (!formRecibir.presente.checked) return avisar('Confirma que el responsable está presente')
+    if (!formRecibir.limpio.value) return avisar('Indica si el salón quedó limpio y sin daños')
+    if (formRecibir.limpio.value === 'no') {
+      if (!formRecibir.descripcion.value.trim()) return avisar('Describe qué pasó')
+      if (!/^\d+(\.\d{1,2})?$/.test(formRecibir.costo.value.trim())) return avisar('Escribe el costo del daño (puede ser 0)')
+    }
+  })
+  actualizarRecepcion()
+  <% } %>
+
+  <% if (alimentos.puedeSolicitar) { %>
+  // Cancelar alimentos: el motivo es obligatorio
+  document.getElementById('form-cancelar-alimentos').addEventListener('submit', e => {
+    if (!e.target.motivo.value.trim()) {
+      e.preventDefault()
+      Swal.fire({ icon: 'warning', title: 'Escribe el motivo de la cancelación' })
+    }
+  })
   <% } %>
 </script>
 </body>

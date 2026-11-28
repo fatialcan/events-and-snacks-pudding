@@ -4,7 +4,8 @@ INSERT INTO roles (name) VALUES
   ('administrador'),
   ('cajero'),
   ('cocinero'),
-  ('mesero');
+  ('mesero'),
+  ('limpieza');
 
 INSERT INTO areas (name) VALUES
   ('comida_rapida'),

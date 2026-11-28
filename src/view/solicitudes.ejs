@@ -1,47 +1,120 @@
+<%# Solicitudes de cancelacion (administrador). El controlador (SolicitudesController.listar) manda:
+    pendientes, cajas (cajas abiertas de cajeros), resueltas, mensajeOk y mensajeError.
+    Sprint 7: tambien llegan aqui las solicitudes de cancelar los ALIMENTOS de un evento. %>
 <%- include('partials/head', { titulo: 'Solicitudes' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Solicitudes' }) %>
 
 <h5 class="mb-3"><i class="bi bi-clipboard-check-fill"></i> Solicitudes de cancelación pendientes</h5>
 
-<% if (pendientes.length === 0) { %>
-  <div class="card shadow-sm p-4 text-center text-muted mb-4">
-    <i class="bi bi-check2-circle display-6"></i>
-    <p class="mt-2 mb-0">No hay solicitudes por revisar.</p>
-  </div>
-<% } %>
-
-<div class="row g-3 mb-4">
-  <% pendientes.forEach(s => { %>
-    <div class="col-md-6 col-xl-4">
-      <div class="card shadow-sm h-100 p-3">
-        <div class="fw-bold fs-5">#<%= String(s.comanda).padStart(6, '0') %> · <%= s.destino %></div>
-        <div class="text-muted small mb-2">
-          <i class="bi bi-person"></i> <%= s.cliente %> · Total <strong><%= s.total %></strong>
-        </div>
-        <div class="small mb-2">
-          <i class="bi bi-arrow-counterclockwise"></i> Se devuelve <strong><%= s.total %></strong> por
-          <strong><%= { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia' }[s.metodo] || 'el mismo medio de pago' %></strong>
-        </div>
-        <div class="small mb-1"><strong>Motivo:</strong> <%= s.motivo %></div>
-        <div class="small text-muted mb-3">
-          Solicitó <%= s.solicitante %> · <%= s.fecha %>
-        </div>
-
-        <%# Un solo formulario por solicitud; los dos botones cambian la direccion con formaction %>
-        <form method="POST" class="mt-auto form-solicitud">
-          <input type="hidden" name="comentario" value="">
-          <div class="d-flex gap-2">
-            <button type="submit" formaction="/solicitudes/<%= s.id %>/aprobar" class="btn btn-success flex-grow-1 btn-aprobar">
-              <i class="bi bi-check-lg"></i> Aprobar
-            </button>
-            <button type="submit" formaction="/solicitudes/<%= s.id %>/rechazar" class="btn btn-outline-danger flex-grow-1 btn-rechazar">
-              <i class="bi bi-x-lg"></i> Rechazar
-            </button>
-          </div>
-        </form>
-      </div>
+<div class="card shadow-sm mb-4">
+  <%# Filtros (se aplican en el navegador, sin recargar) %>
+  <div class="d-flex flex-wrap gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 320px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="filtro-texto" class="form-control" placeholder="Buscar comanda, cliente o salón…">
     </div>
-  <% }) %>
+    <select id="filtro-tipo" class="form-select form-select-sm" style="max-width: 190px;">
+      <option value="">Todas</option>
+      <option value="comanda">Comidas del local</option>
+      <option value="evento">Alimentos de evento</option>
+    </select>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Comanda</th>
+          <th>Destino / Cliente</th>
+          <th class="text-end">Total comida</th>
+          <th>Se devuelve</th>
+          <th>Motivo</th>
+          <th>Solicitó</th>
+          <th style="min-width: 210px;">Caja de devolución</th>
+          <th class="text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (pendientes.length === 0) { %>
+          <tr><td colspan="8" class="text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> No hay solicitudes por revisar
+          </td></tr>
+        <% } %>
+        <% pendientes.forEach(s => { %>
+          <tr class="fila-solicitud"
+              data-tipo="<%= s.esEvento ? 'evento' : 'comanda' %>"
+              data-buscar="<%= ('#' + String(s.comanda).padStart(6, '0') + ' ' + s.comanda + ' ' + s.destino + ' ' + (s.cliente || '')).toLowerCase() %>">
+            <td class="fw-bold text-nowrap">
+              #<%= String(s.comanda).padStart(6, '0') %>
+              <%# Formulario de la fila: los campos y botones de la fila se unen a el con el atributo form %>
+              <form id="form-sol-<%= s.id %>" method="POST" class="form-solicitud" data-pide-caja="<%= s.pideCaja ? '1' : '0' %>" data-devolucion="<%= s.devolucion %>" data-fuera-plazo="<%= s.fueraPlazo ? '1' : '0' %>" data-horas="<%= s.limiteHoras %>">
+                <input type="hidden" name="comentario" value="">
+              </form>
+            </td>
+            <td>
+              <div class="fw-semibold"><%= s.destino %></div>
+              <div class="small text-muted"><%= s.cliente || '—' %></div>
+            </td>
+            <td class="text-end fw-bold text-nowrap"><%= s.total %></td>
+            <td class="small">
+              <% if (s.esEvento && !s.pideCaja) { %>
+                <span class="text-muted">Nada: el evento no tiene dinero de sobra</span>
+              <% } else if (s.noAlcanza) { %>
+                <span class="text-danger">No se puede calcular, revisa los cobros</span>
+              <% } else { %>
+                <strong><%= s.devolucion %></strong> <span class="text-capitalize text-muted">· <%= s.medios || 'mismo medio de pago' %></span>
+              <% } %>
+            </td>
+            <td>
+              <%= s.motivo %>
+              <% if (s.esEvento) { %>
+                <div class="small text-muted"><i class="bi bi-clock"></i> Entrega: <%= s.entrega %></div>
+                <% if (s.fueraPlazo) { %>
+                  <span class="badge text-bg-warning" title="Se pidió con menos de <%= s.limiteHoras %> horas de anticipación: los insumos ya pudieron comprarse">
+                    <i class="bi bi-exclamation-triangle"></i> Fuera de plazo
+                  </span>
+                <% } %>
+              <% } %>
+            </td>
+            <td class="small text-nowrap"><%= s.solicitante %><br><span class="text-muted"><%= s.fecha %></span></td>
+            <td>
+              <% if (s.pideCaja) { %>
+                <select name="sesion" form="form-sol-<%= s.id %>" class="form-select form-select-sm">
+                  <% if (cajas.length === 0) { %>
+                    <option value="">No hay cajas abiertas</option>
+                  <% } else { %>
+                    <option value="">Elige una caja…</option>
+                    <% cajas.forEach(c => { %>
+                      <option value="<%= c.id %>"><%= c.cajero %> · abierta <%= c.abierta %></option>
+                    <% }) %>
+                  <% } %>
+                </select>
+              <% } else if (s.esEvento) { %>
+                <span class="small text-muted">No se necesita</span>
+              <% } else { %>
+                <span class="small text-muted">Caja de <%= s.solicitante %></span>
+              <% } %>
+            </td>
+            <td class="text-center text-nowrap">
+              <button type="submit" form="form-sol-<%= s.id %>" formaction="/solicitudes/<%= s.id %>/aprobar" class="btn btn-success btn-sm btn-aprobar" <%= s.noAlcanza ? 'disabled' : '' %>>
+                <i class="bi bi-check-lg"></i> Aprobar
+              </button>
+              <button type="submit" form="form-sol-<%= s.id %>" formaction="/solicitudes/<%= s.id %>/rechazar" class="btn btn-outline-danger btn-sm btn-rechazar">
+                <i class="bi bi-x-lg"></i> Rechazar
+              </button>
+            </td>
+          </tr>
+        <% }) %>
+        <tr id="sin-resultados" class="d-none"><td colspan="8" class="text-center text-muted py-4">Ninguna solicitud coincide con el filtro</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="pend-resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="pend-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="pend-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
 </div>
 
 <h6 class="text-muted"><i class="bi bi-clock-history"></i> Últimas resueltas</h6>
@@ -55,9 +128,9 @@
         <% } %>
         <% resueltas.forEach(r => { %>
           <tr>
-            <td>#<%= String(r.comanda).padStart(6, '0') %></td>
+            <td class="text-nowrap">#<%= String(r.comanda).padStart(6, '0') %><% if (r.destino) { %><div class="small text-muted"><%= r.destino %></div><% } %></td>
             <td>
-              <% if (r.estado === 'aprobada') { %><span class="badge text-bg-success">Aprobada</span>
+              <% if (r.estado === 'aprobada') { %><span class="badge text-bg-success">Aprobada</span><% if (r.monto) { %><div class="small text-muted">Devuelto <%= r.monto %></div><% } %>
               <% } else { %><span class="badge text-bg-danger">Rechazada</span><% } %>
             </td>
             <td><%= r.motivo %></td>
@@ -75,11 +148,52 @@
 <%- include('partials/layout-fin') %>
 <script>
   <% if (mensajeOk) { %>
-    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 2200, showConfirmButton: false })
   <% } else if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>
   history.replaceState(null, '', '/solicitudes')
+
+  // Paginado en el navegador (10 filas por pagina): muestra solo la pagina actual de las filas que pasan el filtro
+  const POR_PAGINA = 10
+  function crearPaginador(filas, prefijo, filtro) {
+    let pagina = 1
+    const resumen = document.getElementById(prefijo + '-resumen')
+    const ant = document.getElementById(prefijo + '-ant')
+    const sig = document.getElementById(prefijo + '-sig')
+    function aplicar(reiniciar) {
+      if (reiniciar) pagina = 1
+      const visibles = filas.filter(f => !filtro || filtro(f))
+      const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA))
+      if (pagina > paginas) pagina = paginas
+      const desde = (pagina - 1) * POR_PAGINA
+      filas.forEach(f => f.classList.add('d-none'))
+      visibles.slice(desde, desde + POR_PAGINA).forEach(f => f.classList.remove('d-none'))
+      resumen.textContent = visibles.length === 0 ? ''
+        : 'Mostrando ' + (desde + 1) + '–' + Math.min(desde + POR_PAGINA, visibles.length) + ' de ' + visibles.length
+      ant.disabled = pagina <= 1
+      sig.disabled = pagina >= paginas
+      return visibles.length
+    }
+    ant.addEventListener('click', () => { pagina--; aplicar() })
+    sig.addEventListener('click', () => { pagina++; aplicar() })
+    aplicar()
+    return aplicar
+  }
+
+  const inputTexto = document.getElementById('filtro-texto')
+  const selectTipo = document.getElementById('filtro-tipo')
+  const aplicarPend = crearPaginador(
+    Array.from(document.querySelectorAll('.fila-solicitud')), 'pend',
+    f => (!inputTexto.value.trim() || f.dataset.buscar.includes(inputTexto.value.trim().toLowerCase()))
+      && (!selectTipo.value || f.dataset.tipo === selectTipo.value))
+  function filtrarPend() {
+    const total = aplicarPend(true)
+    document.getElementById('sin-resultados').classList.toggle('d-none',
+      total > 0 || document.querySelectorAll('.fila-solicitud').length === 0)
+  }
+  inputTexto.addEventListener('input', filtrarPend)
+  selectTipo.addEventListener('change', filtrarPend)
 
   // Antes de enviar: confirmar la aprobacion o pedir el motivo del rechazo.
   // event.submitter es el boton que se pulso (Aprobar o Rechazar).
@@ -88,9 +202,30 @@
       e.preventDefault()
       const boton = e.submitter
       const aprobar = boton.classList.contains('btn-aprobar')
+      const select = document.querySelector('select[form="' + form.id + '"]')
+      const pideCaja = form.dataset.pideCaja === '1'
+
+      // Evento con dinero de sobra: hay que elegir de que caja sale la devolucion
+      if (aprobar && pideCaja && !select.value) {
+        Swal.fire({ icon: 'warning', title: 'Elige una caja', text: 'Indica en la caja de qué cajero se registra la devolución.' })
+        return
+      }
+
+      let textoAprobar = 'La comanda quedará cancelada y se devolverá el dinero por el mismo medio de pago, desde la caja del cajero que la solicitó.'
+      if (select && pideCaja) {
+        textoAprobar = 'Se cancelarán los alimentos del evento y se devolverán ' + form.dataset.devolucion
+          + ' por el medio con que se pagó, desde la caja de ' + select.options[select.selectedIndex].text.split(' · ')[0] + '.'
+      } else if (!select && form.closest('tr').dataset.tipo === 'evento') {
+        textoAprobar = 'Se cancelarán los alimentos del evento. No sobra dinero, así que no habrá devolución.'
+      }
+
+      // Fuera de plazo: se recuerda que es una excepcion
+      if (form.dataset.fueraPlazo === '1') {
+        textoAprobar += ' OJO: se pidió con menos de ' + form.dataset.horas + ' horas de anticipación, así que es una excepción y los insumos ya pudieron comprarse.'
+      }
 
       const r = await Swal.fire(aprobar
-        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: 'La comanda quedará cancelada y se devolverá el dinero por el mismo medio de pago, desde la caja del cajero que la solicitó.',
+        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: textoAprobar,
             showCancelButton: true, confirmButtonText: 'Sí, aprobar', cancelButtonText: 'Volver' }
         : { icon: 'warning', title: 'Rechazar la solicitud', input: 'text', inputPlaceholder: 'Motivo del rechazo',
             inputAttributes: { maxlength: 255 }, showCancelButton: true, confirmButtonText: 'Rechazar',
@@ -99,8 +234,8 @@
 
       if (!r.isConfirmed) return
       if (!aprobar) form.querySelector('[name=comentario]').value = r.value
-      // El formulario no sabe a donde ir (el destino esta en el formaction del boton),
-      // asi que se le asigna y se envia. form.submit() NO vuelve a disparar este evento.
+      // El destino esta en el formaction del boton: se le asigna al formulario y se envia.
+      // form.submit() NO vuelve a disparar este evento.
       form.setAttribute('action', boton.getAttribute('formaction'))
       form.submit()
     })

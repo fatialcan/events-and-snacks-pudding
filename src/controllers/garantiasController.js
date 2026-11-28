@@ -5,6 +5,7 @@ const { aCentavos, leerMonto, resumenSesion } = require('../utils/caja')
 const db = conexion.promise()
 const { hoyMexico } = require('../utils/fechas')
 const { reglaOfrecer } = require('../utils/brincolines')
+const garantiasSalones = require('./garantiasSalonesController')
 
 const MENSAJES_OK = {
   aprobada: 'Garantía devuelta: el movimiento quedó en la caja elegida',
@@ -14,7 +15,9 @@ const MENSAJES_OK = {
   reparado: 'Brincolín marcado como reparado: ya está disponible',
   cambio: 'Brincolín cambiado: la renta quedó con el nuevo y el que falló quedó como dañado',
   cambioDiferencia: 'Brincolín cambiado, diferencia devuelta desde la caja elegida y el que falló quedó como dañado',
-  reembolso: 'Pago completo devuelto: la renta se canceló y el brincolín que falló quedó como dañado'
+  reembolso: 'Pago completo devuelto: la renta se canceló y el brincolín que falló quedó como dañado',
+  salonDevuelta: 'Garantía del salón devuelta: el movimiento quedó en la caja elegida',
+  salonRechazada: 'Solicitud rechazada: la garantía del salón se retiene'
 }
 const MENSAJES_ERROR = {
   noExiste: 'La solicitud no existe o ya fue resuelta por otro administrador',
@@ -277,8 +280,12 @@ exports.mostrar = async (req, res) => {
     })
   }
 
+  // Pestaña Salones (sprint 7): garantias de eventos por devolver y ultimas resueltas
+  const salones = await garantiasSalones.datosPestana(db)
+
   res.render('garantias', {
     afectadas: afectadasConOpciones,
+    salones,
     danos: danos.map((d) => ({
       renta: d.renta,
       brincolin: d.brincolin,
