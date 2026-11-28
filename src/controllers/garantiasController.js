@@ -213,10 +213,12 @@ exports.mostrar = async (req, res) => {
               WHERE bk.bouncer_id = b.id ORDER BY rd.rental_id DESC LIMIT 1) AS descripcion,
             EXISTS (SELECT 1 FROM rental_damages rd
                       JOIN bouncer_bookings bk ON bk.rental_id = rd.rental_id
-                     WHERE bk.bouncer_id = b.id AND rd.origin IS NULL) AS pendiente
+                     WHERE bk.bouncer_id = b.id AND rd.origin IS NULL) AS pendiente,
+            b.repair_notified_at AS aviso_fecha, u.name AS aviso_por
        FROM bouncers b
+       LEFT JOIN users u ON u.id = b.repair_notified_by
       WHERE b.status = 'danado' AND b.active = 1
-      ORDER BY b.name`
+      ORDER BY (b.repair_notified_at IS NULL), b.name`
   )
 
   // Rentas AGENDADAS (hoy o futuras). Un brincolin que se ofrece ya esta verificado, asi que la falla
@@ -288,7 +290,10 @@ exports.mostrar = async (req, res) => {
       metodo: d.metodo_pago
     })),
     danados: danados.map((d) => ({
-      id: d.id, nombre: d.name, descripcion: d.descripcion, pendiente: !!d.pendiente
+      id: d.id, nombre: d.name, descripcion: d.descripcion, pendiente: !!d.pendiente,
+      // Limpieza ya aviso que quedo reparado (quien y cuando)
+      avisoPor: d.aviso_fecha ? d.aviso_por : '',
+      avisoFecha: d.aviso_fecha ? formatoFecha.format(d.aviso_fecha) : ''
     })),
     pendientes: pendientes.map((s) => ({
       id: s.id,
@@ -589,7 +594,8 @@ exports.reparado = async (req, res) => {
   if (pendientes.length > 0) return res.redirect('/garantias?error=pendienteDano')
 
   const [resultado] = await db.query(
-    "UPDATE bouncers SET status = 'disponible' WHERE id = ? AND status = 'danado'",
+    `UPDATE bouncers SET status = 'disponible', repair_notified_at = NULL, repair_notified_by = NULL
+      WHERE id = ? AND status = 'danado'`,
     [id]
   )
   if (resultado.affectedRows === 0) return res.redirect('/garantias?error=noDanado')
@@ -758,7 +764,10 @@ exports.atenderAfectada = async (req, res) => {
       await cx.query('UPDATE bouncer_bookings SET bouncer_id = ? WHERE id = ?', [nuevo.id, reserva.id])
     }
     // El brincolin que fallo queda como danado (en reparacion) hasta que se marque reparado
-    await cx.query("UPDATE bouncers SET status = 'danado' WHERE id = ?", [reserva.bouncer_id])
+    await cx.query(
+      "UPDATE bouncers SET status = 'danado', repair_notified_at = NULL, repair_notified_by = NULL WHERE id = ?",
+      [reserva.bouncer_id]
+    )
 
     await cx.commit()
     return res.redirect('/garantias?ok=' + (esReembolso ? 'reembolso' : diferenciaCent > 0 ? 'cambioDiferencia' : 'cambio'))

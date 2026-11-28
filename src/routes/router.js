@@ -147,6 +147,9 @@ router.post('/entregas/:id/entregar', mesero, entregasController.entregar)
 // Limpieza (HU-23): recibe el brincolin que regresa de la renta, lo verifica y lo limpia
 const limpieza = [isAuthenticated, requireRole('administrador', 'limpieza')]
 router.get('/limpieza', limpieza, limpiezaController.mostrar)
+router.get('/limpieza/verificar', limpieza, limpiezaController.verificar)
+router.get('/limpieza/danos', limpieza, limpiezaController.danos)
+router.post('/limpieza/danos/:id/reparado', limpieza, limpiezaController.reparado)
 router.post('/limpieza/:id/recibido', limpieza, limpiezaController.recibido)
 router.post('/limpieza/:id/listo', limpieza, limpiezaController.listo)
 router.post('/limpieza/:id/danado', limpieza, limpiezaController.danado)

@@ -1,0 +1,75 @@
+<%# Limpieza > Por verificar y limpiar (HU-23). El controlador (limpiezaController.verificar) manda:
+    rentas, mensajeOk y mensajeError. %>
+<%- include('partials/head', { titulo: 'Por verificar y limpiar' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Por verificar y limpiar' }) %>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0"><i class="bi bi-stars"></i> Por verificar y limpiar</h5>
+  <small class="text-muted">Brincolines ya recibidos que faltan por revisar</small>
+</div>
+
+<% if (rentas.length === 0) { %>
+  <div class="card shadow-sm p-4 text-center text-muted">
+    <i class="bi bi-stars display-6"></i>
+    <p class="mt-2 mb-0">No hay brincolines por verificar y limpiar.</p>
+  </div>
+<% } else { %>
+  <div class="brincolin-grid"><% rentas.forEach(r => { %><%- include('partials/limpieza-tarjeta', { r, paso: 'en_revision' }) %><% }) %></div>
+<% } %>
+
+<%- include('partials/layout-fin') %>
+<script src="/js/visor-foto.js"></script>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+
+  // "Detalles": renta, cliente, fecha del evento, medidas y motores
+  document.querySelectorAll('.btn-detalles').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      const d = boton.dataset
+      const fila = (icono, texto) => '<li class="mb-2"><i class="bi ' + icono + '"></i> ' + texto + '</li>'
+      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+      Swal.fire({
+        title: esc(d.nombre),
+        html: '<ul class="list-unstyled text-start mb-0">' +
+          fila('bi-receipt', 'Renta ' + esc(d.renta)) +
+          fila('bi-calendar-event', 'Evento: ' + esc(d.evento)) +
+          fila('bi-rulers', esc(d.medidas)) +
+          fila('bi-fan', esc(d.motores)) +
+          '</ul>',
+        confirmButtonText: 'Cerrar'
+      })
+    })
+  })
+
+  // "Tiene daño": se pide la descripcion en una ventana y se manda con el formulario de esa tarjeta
+  document.querySelectorAll('.btn-danado').forEach((boton) => {
+    boton.addEventListener('click', async () => {
+      const { value, isConfirmed } = await Swal.fire({
+        title: '¿Qué daño tiene?',
+        input: 'textarea',
+        inputAttributes: { maxlength: 255 },
+        inputPlaceholder: 'Describe lo que encontraste (ej. rasgadura en el techo)',
+        showCancelButton: true,
+        confirmButtonText: 'Registrar daño',
+        cancelButtonText: 'Cancelar',
+        inputValidator: (texto) => (texto.trim() ? undefined : 'Escribe una descripción')
+      })
+      if (!isConfirmed) return
+      const formulario = boton.closest('form')
+      formulario.querySelector('input[name="descripcion"]').value = value.trim()
+      formulario.submit()
+    })
+  })
+
+  // Se quitan ok/error de la direccion pero se conserva el filtro (ver / fecha)
+  const direccion = new URLSearchParams(location.search)
+  direccion.delete('ok'); direccion.delete('error')
+  history.replaceState(null, '', location.pathname + (direccion.toString() ? '?' + direccion : ''))
+  setInterval(() => { if (!Swal.isVisible()) location.reload() }, 20000)
+</script>
+</body>
+</html>

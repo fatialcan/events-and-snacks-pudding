@@ -188,9 +188,14 @@ CREATE TABLE bouncers (
   status                ENUM('disponible','rentado','en_verificacion','en_limpieza','danado')
                         NOT NULL DEFAULT 'disponible',
   active                TINYINT(1) NOT NULL DEFAULT 1, -- 0 = dado de baja
+  -- Aviso de Limpieza: "ya esta reparado y limpio". Solo tiene valor mientras status = 'danado';
+  -- el administrador lo ve en Garantias y sube el brincolin a 'disponible' (ahi se borra el aviso)
+  repair_notified_at    DATETIME NULL,
+  repair_notified_by    INT UNSIGNED NULL,
   created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT chk_bouncers_price CHECK (price >= 0)
+  CONSTRAINT chk_bouncers_price CHECK (price >= 0),
+  CONSTRAINT fk_bouncers_repair_by FOREIGN KEY (repair_notified_by) REFERENCES users(id)
 );
 
 -- Renta de brincolin a domicilio. El brincolin y la fecha estan en bouncer_bookings

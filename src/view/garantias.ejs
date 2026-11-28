@@ -300,7 +300,13 @@
         <% danados.forEach(b => { %>
           <tr class="fila-danado">
             <td class="fw-semibold"><%= b.nombre %></td>
-            <td class="small"><%= b.descripcion || '—' %></td>
+            <td class="small">
+              <%= b.descripcion || '—' %>
+              <% if (b.avisoFecha) { %>
+                <div class="mt-1"><span class="badge text-bg-success"><i class="bi bi-bell-fill"></i> Limpieza avisó: ya está reparado</span>
+                <span class="text-muted"><%= b.avisoPor %> · <%= b.avisoFecha %></span></div>
+              <% } %>
+            </td>
             <td class="text-center">
               <% if (b.pendiente) { %>
                 <span class="badge text-bg-warning">Falta decidir de quién fue el daño</span>

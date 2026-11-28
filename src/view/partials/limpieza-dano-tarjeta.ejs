@@ -1,0 +1,49 @@
+<%# Tarjeta de un brincolin DAÑADO en Limpieza > Daños. Recibe: b (el brincolin).
+    Sigue aqui aunque el administrador ya haya decidido de quien fue el daño; sale cuando el
+    administrador lo sube a 'disponible'. %>
+<%
+  const textoOrigen = b.decidiendo ? 'El administrador aún decide de quién fue'
+    : b.origen === 'cliente' ? 'Daño del cliente'
+    : b.origen === 'negocio' ? 'Daño del negocio'
+    : 'Sin renta asociada'
+%>
+<div>
+  <div class="brincolin-card">
+
+    <div class="brincolin-card__foto">
+      <% if (b.imagen) { %>
+        <img src="/uploads/brincolines/<%= b.imagen %>" alt="Foto de <%= b.nombre %>" loading="lazy">
+      <% } else { %>
+        <i class="bi bi-balloon-fill"></i>
+      <% } %>
+      <span class="brincolin-card__insignia badge <%= b.avisado ? 'text-bg-success' : 'text-bg-danger' %>">
+        <%= b.avisado ? 'Avisado' : 'Dañado' %>
+      </span>
+    </div>
+
+    <div class="brincolin-card__cuerpo">
+      <h6 class="brincolin-card__nombre"><%= b.nombre %></h6>
+      <%# El detalle del daño no se ve en la tarjeta: se abre con el boton "Detalles" (ventana) %>
+      <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2 btn-detalles"
+              data-nombre="<%= b.nombre %>"
+              data-descripcion="<%= b.descripcion || 'Sin descripción registrada' %>"
+              data-medidas="<%= b.medidas %>"
+              data-motores="<%= b.motores %> motor<%= b.motores === 1 ? '' : 'es' %>"
+              data-renta="<%= b.renta ? '#' + String(b.renta).padStart(6, '0') + ' · ' + b.cliente : '' %>"
+              data-origen="<%= textoOrigen %>">
+        <i class="bi bi-info-circle"></i> Detalles
+      </button>
+
+      <% if (b.avisado) { %>
+        <div class="small text-success text-center mt-2">
+          <i class="bi bi-bell-fill"></i> Ya avisaste al administrador<br>
+          <span class="text-muted"><%= b.avisadoPor %> · <%= b.avisadoTexto %></span>
+        </div>
+      <% } else { %>
+        <form method="POST" action="/limpieza/danos/<%= b.id %>/reparado" class="form-reparado" data-nombre="<%= b.nombre %>">
+          <button type="submit" class="btn btn-success btn-sm w-100 mt-2"><i class="bi bi-wrench-adjustable"></i> Reparado, avisar al admin</button>
+        </form>
+      <% } %>
+    </div>
+  </div>
+</div>

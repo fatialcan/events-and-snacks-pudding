@@ -1,5 +1,6 @@
 <%# Tarjeta de una renta en la pantalla de Limpieza. Recibe: r (la renta) y paso
-    ('por_recibir', 'en_revision' o 'con_dano'), que decide los botones.
+    ('por_recibir' o 'en_revision'), que decide los botones. Los formularios mandan 'volver' para
+    regresar a la pantalla desde donde se pulso el boton.
     Mismo formato que las tarjetas del cajero (estilos de pages/brincolines.css): foto sin marco y
     el texto debajo. La foto se puede tocar para verla en grande. %>
 <div>
@@ -18,31 +19,36 @@
 
     <div class="brincolin-card__cuerpo">
       <h6 class="brincolin-card__nombre"><%= r.brincolin %></h6>
-      <div class="small text-muted mb-2">Renta #<%= String(r.id).padStart(6, '0') %> · <%= r.cliente %></div>
-
-      <ul class="brincolin-card__datos">
-        <li><i class="bi bi-calendar-event"></i> Evento: <span class="text-capitalize"><%= r.fechaTexto %></span></li>
-        <li><i class="bi bi-rulers"></i> <%= r.medidas %></li>
-        <li><i class="bi bi-fan"></i> <%= r.motores %> motor<%= r.motores === 1 ? '' : 'es' %></li>
-      </ul>
+      <%# El detalle se abre con el boton "Detalles" (ventana), igual en Por recibir y Por verificar %>
+      <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2 btn-detalles"
+              data-nombre="<%= r.brincolin %>"
+              data-renta="#<%= String(r.id).padStart(6, '0') %> · <%= r.cliente %>"
+              data-evento="<%= r.fechaTexto %>"
+              data-medidas="<%= r.medidas %>"
+              data-motores="<%= r.motores %> motor<%= r.motores === 1 ? '' : 'es' %>">
+        <i class="bi bi-info-circle"></i> Detalles
+      </button>
 
       <% if (paso === 'por_recibir') { %>
-        <form method="POST" action="/limpieza/<%= r.id %>/recibido">
-          <button class="btn btn-primary btn-sm w-100 mt-2"><i class="bi bi-box-arrow-in-down"></i> Recibido</button>
-        </form>
-      <% } else if (paso === 'en_revision') { %>
+        <% if (r.puedeRecibir) { %>
+          <form method="POST" action="/limpieza/<%= r.id %>/recibido">
+            <input type="hidden" name="volver" value="recibir">
+            <button class="btn btn-primary btn-sm w-100 mt-2"><i class="bi bi-box-arrow-in-down"></i> Recibido</button>
+          </form>
+        <% } else { %>
+          <%# Renta de mas de un dia adelante: se ve para planear, pero aun no se puede recibir %>
+          <div class="small text-muted text-center mt-2"><i class="bi bi-clock"></i> Aún no toca</div>
+        <% } %>
+      <% } else { %>
         <form method="POST" action="/limpieza/<%= r.id %>/listo">
+          <input type="hidden" name="volver" value="verificar">
           <button class="btn btn-success btn-sm w-100 mt-2"><i class="bi bi-check2-circle"></i> Verificado y limpio</button>
         </form>
         <form method="POST" action="/limpieza/<%= r.id %>/danado" class="form-danado">
+          <input type="hidden" name="volver" value="verificar">
           <input type="hidden" name="descripcion" value="">
           <button type="button" class="btn btn-outline-danger btn-sm w-100 mt-2 btn-danado"><i class="bi bi-exclamation-triangle"></i> Tiene daño</button>
         </form>
-      <% } else { %>
-        <div class="small fw-semibold mt-2">
-          <i class="bi bi-hourglass-split"></i> Daño reportado, esperando al administrador:
-          <span class="fw-normal"><%= r.dano %></span>
-        </div>
       <% } %>
     </div>
   </div>
