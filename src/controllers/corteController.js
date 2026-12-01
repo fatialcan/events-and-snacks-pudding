@@ -1,5 +1,5 @@
 const conexion = require('../database/db')
-const { aCentavos, leerMonto, sesionAbierta, detalleCorte, listarCortes, AREAS, METODOS } = require('../utils/caja')
+const { aCentavos, leerMonto, sesionAbierta, detalleCorte, listarDevoluciones, listarCancelaciones, listarCortes, AREAS, METODOS } = require('../utils/caja')
 const { leerFecha, hoyMexico, PERIODOS, rangoPeriodo, textoPeriodo } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
@@ -50,6 +50,9 @@ async function armarCorte(sesionId) {
     [sesionId]
   )
 
+  const devolucionesLista = await listarDevoluciones(db, sesionId)
+  const cancelacionesLista = await listarCancelaciones(db, sesionId)
+
   const corte = {
     id: s.id,
     userId: s.user_id,
@@ -93,6 +96,9 @@ async function armarCorte(sesionId) {
     },
     devoluciones: { n: d.devoluciones.n, total: dinero(d.devoluciones.total) },
     cancelaciones: { n: d.cancelaciones.n, total: dinero(d.cancelaciones.total) },
+        // Detalle: cual devolucion / cancelacion fue, de quien, por que y quien la autorizo
+    devolucionesLista: devolucionesLista.map((x) => ({ ...x, hora: formatoFecha.format(x.hora), monto: dinero(x.monto) })),
+    cancelacionesLista: cancelacionesLista.map((x) => ({ ...x, hora: x.hora ? formatoFecha.format(x.hora) : '—', monto: dinero(x.monto) })),
     movimientos: movimientos.map((m) => ({
       tipo: m.type,
       monto: dinero(aCentavos(m.amount)),
@@ -161,7 +167,7 @@ exports.cerrar = async (req, res) => {
     )
     await cx.commit()
     // Despues del corte se va al inicio; el numero del corte viaja para mostrar el aviso
-    return res.redirect('/?corte=' + sesionId)
+    return res.redirect(req.user.role === 'administrador' ? '/cortes/' + sesionId : '/mis-cortes/' + sesionId + '?ok=cerrada')
   } catch (error) {
     await cx.rollback()
     throw error
@@ -187,7 +193,37 @@ exports.detalle = async (req, res) => {
 
   res.render('corte', {
     ...datos,
+    esCajero: false,
     mensajeOk: '',
+    mensajeError: ''
+  })
+}
+
+// ===================== CORTE DEL CAJERO (SOLO LECTURA) =====================
+
+// GET /mis-cortes/:id
+// El cajero ve el resumen de SU corte, pero solo despues de cerrar la caja (el conteo ya quedo
+// guardado y no se puede cambiar, asi que no se rompe el corte a ciegas). Se le quita todo lo
+// que revela el efectivo esperado: el cuadro de efectivo (fondo, cobros, entradas, salidas),
+// el esperado y la diferencia. Esos datos se QUITAN AQUI en el servidor: no viajan al navegador.
+// Un cajero no puede abrir el corte de otro (responde 404 igual que si no existiera).
+exports.detalleCajero = async (req, res) => {
+  const datos = await armarCorte(Number(req.params.id))
+  if (!datos || datos.corte.userId !== req.user.id || !datos.corte.cerrada) {
+    return res.status(404).render('error', {
+      titulo: 'Corte no encontrado',
+      mensaje: 'Ese corte no existe o todavía no lo cierras.'
+    })
+  }
+
+  delete datos.caja
+  datos.corte.diferencia = null
+  datos.corte.estado = null
+
+  res.render('corte', {
+    ...datos,
+    esCajero: true,
+    mensajeOk: req.query.ok === 'cerrada' ? MENSAJES_OK.cerrada : '',
     mensajeError: ''
   })
 }

@@ -1,5 +1,6 @@
 const conexion = require('../database/db')
 const { aCentavos, leerMonto, sesionAbierta } = require('../utils/caja')
+const { leerFecha } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -42,8 +43,38 @@ exports.mostrar = async (req, res) => {
     mensajeError: MENSAJES_ERROR[req.query.error] || ''
   }
 
-  const sesionId = await sesionAbierta(db, req.user.id)
-  if (!sesionId) return res.render('caja', { sesion: null, ...mensajes })
+  // Sus cortes ya cerrados (sin montos): llevan al resumen de cada corte. Filtro opcional por fecha
+  // (?desde=&hasta=), contra el DIA DE CIERRE en hora de Mexico (la BD guarda UTC; Mexico es UTC-6 fijo).
+  // Sin filtro se muestran los ultimos 10; con filtro, hasta 100.
+  let desde = leerFecha(req.query.desde) // null = vacia, false = no valida, o 'AAAA-MM-DD'
+  let hasta = leerFecha(req.query.hasta)
+  if (desde === false || hasta === false || (desde && hasta && desde > hasta)) {
+    mensajes.mensajeError = 'Revisa las fechas del filtro: alguna no es válida o "desde" es posterior a "hasta".'
+    desde = null
+    hasta = null
+  }
+  const diaCierre = "DATE(CONVERT_TZ(closed_at, '+00:00', '-06:00'))"
+  const condiciones = ['user_id = ?', 'closed_at IS NOT NULL']
+  const params = [req.user.id]
+  if (desde) { condiciones.push(`${diaCierre} >= ?`); params.push(desde) }
+  if (hasta) { condiciones.push(`${diaCierre} <= ?`); params.push(hasta) }
+  const filtrado = Boolean(desde || hasta)
+
+  const [cerradas] = await db.query(
+    `SELECT id, opened_at, closed_at FROM cash_sessions
+      WHERE ${condiciones.join(' AND ')}
+      ORDER BY id DESC LIMIT ?`,
+    [...params, filtrado ? 100 : 10]
+  )
+  const ultimosCortes = cerradas.map((c) => ({
+    id: c.id,
+    abierta: formatoFecha.format(c.opened_at),
+    cerrada: formatoFecha.format(c.closed_at)
+  }))
+  const filtros = { desde: desde || '', hasta: hasta || '', activo: filtrado }
+  
+    const sesionId = await sesionAbierta(db, req.user.id)
+  if (!sesionId) return res.render('caja', { sesion: null, ultimosCortes, filtros, ...mensajes })
 
   const [[sesion]] = await db.query('SELECT opened_at, opening_amount FROM cash_sessions WHERE id = ?', [sesionId])
   res.render('caja', {
@@ -51,6 +82,8 @@ exports.mostrar = async (req, res) => {
       abierta: formatoFecha.format(sesion.opened_at),
       fondo: dinero(aCentavos(sesion.opening_amount))
     },
+    ultimosCortes,
+    filtros,
     ...mensajes
   })
 }

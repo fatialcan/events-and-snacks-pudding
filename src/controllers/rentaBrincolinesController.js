@@ -249,7 +249,9 @@ exports.rentar = async (req, res) => {
 
   if (!nombre) errores.push('Escribe el nombre del cliente.')
   else if (nombre.length > 100) errores.push('El nombre no puede pasar de 100 caracteres.')
-  if (!/^\d{10}$/.test(telefono)) errores.push('El teléfono debe tener 10 dígitos.')
+    // Sin minimo de digitos (hay numeros de otros paises). El unico tope es la columna de la BD (20 caracteres)
+  if (!/^\+?\d+$/.test(telefono)) errores.push('Escribe un teléfono válido: solo números (puede empezar con +).')
+  else if (telefono.length > 20) errores.push('El teléfono es demasiado largo (máximo 20 caracteres sin espacios ni guiones).')
   if (!calle) errores.push('Escribe la calle del domicilio de entrega.')
   else if (calle.length > 60) errores.push('La calle no puede pasar de 60 caracteres.')
   if (!numero) errores.push('Escribe el número del domicilio (o "S/N").')
@@ -258,11 +260,12 @@ exports.rentar = async (req, res) => {
   else if (colonia.length > 50) errores.push('La colonia no puede pasar de 50 caracteres.')
   if (!ciudad) errores.push('Escribe la ciudad o municipio.')
   else if (ciudad.length > 40) errores.push('La ciudad no puede pasar de 40 caracteres.')
-  if (!/^\d{5}$/.test(cp)) errores.push('El código postal debe tener 5 dígitos.')
+    // El codigo postal es opcional y de cualquier formato; el tope solo cuida que el domicilio quepa en 255 caracteres
+  if (cp.length > 10) errores.push('El código postal no puede pasar de 10 caracteres.')
   if (referencias.length > 60) errores.push('Las referencias no pueden pasar de 60 caracteres.')
 
   // "Hidalgo #12, Col. Centro, Uriangato, C.P. 38980. Ref: casa azul" (maximo 246 caracteres, caben en los 255 de la columna)
-  const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}, C.P. ${cp}` + (referencias ? `. Ref: ${referencias}` : '')
+    const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}` + (cp ? `, C.P. ${cp}` : '') + (referencias ? `. Ref: ${referencias}` : '')
 
   // El precio sale de la BASE DE DATOS, nunca del formulario (el navegador no manda montos)
   const rentaCentavos = aCentavos(brincolin.price)

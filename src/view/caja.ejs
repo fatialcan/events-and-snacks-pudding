@@ -1,52 +1,148 @@
-<%# Mi caja: abrir caja con fondo inicial y, ya abierta, ir al corte.
+<%# Mi caja: abrir caja con fondo inicial y, ya abierta, ir al corte. A la derecha, consulta de sus cortes cerrados.
     El cajero NO ve efectivo acumulado ni movimientos (recomendacion del profesor).
     El controlador (cajaController.mostrar) manda: sesion (null si NO hay caja abierta; si la hay
-    { abierta, fondo }) y los mensajes. %>
+    { abierta, fondo }), ultimosCortes (sus cortes ya cerrados, sin montos), filtros ({ desde, hasta, activo })
+    y los mensajes. %>
 <%- include('partials/head', { titulo: 'Mi caja' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Mi caja' }) %>
 
-<% if (!sesion) { %>
+<style>
+  /* Iconos redondos de las tarjetas de Mi caja */
+  .caja-icono {
+    width: 3rem; height: 3rem; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; font-size: 1.4rem;
+  }
+  .caja-icono--abierta { background: #d6f0e0; color: #198754; }
+  .caja-icono--cerrada { background: var(--c-amarillo-suave); color: var(--c-tinta); }
+  .caja-icono--chico { width: 2.25rem; height: 2.25rem; font-size: 1rem; }
+  .caja-filtro { background: var(--c-amarillo-suave); border: 1px solid var(--c-borde); border-radius: .75rem; }
+  .caja-corte { border-radius: .75rem; transition: background .15s; }
+  .caja-corte:hover { background: var(--c-amarillo-suave); }
+  /* Lista de cortes con altura maxima: si hay muchos, se desplaza dentro de la tarjeta y la pagina no se alarga */
+  .caja-lista { max-height: 340px; overflow-y: auto; padding-right: .25rem; }
+</style>
 
-  <%# ---------- SIN CAJA ABIERTA: formulario de apertura ---------- %>
-  <div class="card shadow-sm p-4 mx-auto contenedor-sm">
-    <div class="text-center mb-3">
-      <i class="bi bi-cash-stack display-4"></i>
-      <h4 class="mt-2 mb-1">Abre tu caja</h4>
-      <p class="text-muted mb-0">Para cobrar necesitas una caja abierta. Cuenta el efectivo con el que empiezas e indícalo como fondo inicial.</p>
-    </div>
+<div class="row g-3 mx-auto" style="max-width: 1000px;">
 
-    <form method="POST" action="/caja/abrir" novalidate>
-      <label for="fondo" class="form-label">Fondo inicial</label>
-      <div class="input-group mb-3">
-        <span class="input-group-text">$</span>
-        <input type="number" class="form-control" id="fondo" name="fondo" value="0" min="0" step="0.01" required>
+  <%# ---------- IZQUIERDA: abrir caja o, ya abierta, ir al corte ---------- %>
+  <div class="col-lg-6">
+    <% if (!sesion) { %>
+
+      <%# SIN CAJA ABIERTA: formulario de apertura %>
+      <div class="card shadow-sm p-4 h-100">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <span class="caja-icono caja-icono--cerrada"><i class="bi bi-lock-fill"></i></span>
+          <div>
+            <span class="badge text-bg-secondary mb-1">Caja cerrada</span>
+            <h5 class="mb-0">Abre tu caja</h5>
+          </div>
+        </div>
+        <p class="text-muted small">Para cobrar necesitas una caja abierta. Cuenta el efectivo con el que empiezas e indícalo como fondo inicial.</p>
+
+        <form method="POST" action="/caja/abrir" class="mt-auto" novalidate>
+          <label for="fondo" class="form-label fw-semibold">Fondo inicial</label>
+          <div class="input-group input-group-lg mb-3">
+            <span class="input-group-text">$</span>
+            <input type="number" class="form-control" id="fondo" name="fondo" value="0" min="0" step="0.01" required>
+          </div>
+          <button type="submit" class="btn btn-success btn-lg w-100"><i class="bi bi-unlock-fill"></i> Abrir caja</button>
+        </form>
       </div>
-      <button type="submit" class="btn btn-success w-100"><i class="bi bi-unlock-fill"></i> Abrir caja</button>
-    </form>
+
+    <% } else { %>
+
+      <%# CAJA ABIERTA: sin montos acumulados (el cajero cuenta a ciegas) %>
+      <div class="card shadow-sm p-4 h-100">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <span class="caja-icono caja-icono--abierta"><i class="bi bi-unlock-fill"></i></span>
+          <div>
+            <span class="badge text-bg-success mb-1">Caja abierta</span>
+            <h5 class="mb-0">Turno en curso</h5>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <div class="corte-dato">
+              <div class="corte-dato__rotulo">Fondo inicial</div>
+              <div class="corte-dato__valor"><%= sesion.fondo %></div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="corte-dato">
+              <div class="corte-dato__rotulo">Abierta desde</div>
+              <div class="fw-semibold mt-1"><i class="bi bi-clock"></i> <%= sesion.abierta %></div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-muted small">Al terminar tu turno, cuenta el efectivo de tu cajón y haz el corte. El administrador revisa el resultado.</p>
+
+        <a href="/corte" class="btn btn-success btn-lg w-100 mt-auto"><i class="bi bi-receipt"></i> Hacer corte del día</a>
+      </div>
+
+    <% } %>
   </div>
 
-<% } else { %>
+  <%# ---------- DERECHA: MIS CORTES con filtro por fecha ----------
+       El listado solo aparece cuando se aplica el filtro. Cada corte lleva a su resumen, sin efectivo esperado. %>
+  <div class="col-lg-6">
+    <div class="card shadow-sm p-4 h-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <span class="caja-icono caja-icono--cerrada"><i class="bi bi-receipt"></i></span>
+        <div class="flex-grow-1">
+          <h5 class="mb-0">Mis cortes</h5>
+          <small class="text-muted">Cortes ya cerrados · por día de cierre</small>
+        </div>
+        <% if (filtros.activo) { %><span class="badge text-bg-secondary rounded-pill"><%= ultimosCortes.length %></span><% } %>
+      </div>
 
-  <%# ---------- CAJA ABIERTA: sin montos acumulados (el cajero cuenta a ciegas) ---------- %>
-  <div class="card shadow-sm p-4 mx-auto contenedor-sm">
-    <div class="text-center mb-3">
-      <i class="bi bi-unlock-fill display-4 text-success"></i>
-      <h4 class="mt-2 mb-1">Caja abierta</h4>
-      <div class="text-muted small"><i class="bi bi-clock"></i> Desde <%= sesion.abierta %></div>
+      <%# Las fechas se aplican solas al elegirlas %>
+      <form method="GET" action="/caja" id="form-mis-cortes" class="caja-filtro p-3 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-sm-5">
+            <label for="desde" class="form-label small mb-1">Desde</label>
+            <input type="date" class="form-control" id="desde" name="desde" value="<%= filtros.desde %>">
+          </div>
+          <div class="col-sm-5">
+            <label for="hasta" class="form-label small mb-1">Hasta</label>
+            <input type="date" class="form-control" id="hasta" name="hasta" value="<%= filtros.hasta %>">
+          </div>
+          <div class="col-sm-2">
+            <a href="/caja" class="btn btn-outline-secondary w-100" title="Quitar filtro"><i class="bi bi-x-lg"></i></a>
+          </div>
+        </div>
+      </form>
+
+      <% if (filtros.activo && ultimosCortes.length > 0) { %>
+        <div class="caja-lista d-flex flex-column gap-1">
+          <% ultimosCortes.forEach(c => { %>
+            <div class="caja-corte d-flex align-items-center gap-3 p-2">
+              <span class="caja-icono caja-icono--chico caja-icono--cerrada"><i class="bi bi-receipt"></i></span>
+              <div class="flex-grow-1">
+                <div class="fw-semibold">Corte #<%= String(c.id).padStart(4, '0') %></div>
+                <small class="text-muted"><i class="bi bi-clock"></i> Cerrada <%= c.cerrada %></small>
+              </div>
+              <a href="/mis-cortes/<%= c.id %>" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye"></i> Ver</a>
+            </div>
+          <% }) %>
+        </div>
+      <% } else if (filtros.activo) { %>
+        <div class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2"></i>
+          <div class="small">No tienes cortes cerrados en ese periodo.</div>
+        </div>
+      <% } else { %>
+        <div class="text-center text-muted py-4">
+          <i class="bi bi-calendar-range display-6 d-block mb-2"></i>
+          <div class="small">Elige un rango de fechas para ver tus cortes.</div>
+        </div>
+      <% } %>
     </div>
-
-    <table class="table table-sm mb-3 mi-caja__desglose">
-      <tbody>
-        <tr><td>Fondo inicial</td><td class="text-end"><%= sesion.fondo %></td></tr>
-      </tbody>
-    </table>
-
-    <p class="text-muted small">Al terminar tu turno, cuenta el efectivo de tu cajón y haz el corte. El administrador revisa el resultado.</p>
-
-    <a href="/corte" class="btn btn-success w-100"><i class="bi bi-receipt"></i> Hacer corte del día</a>
   </div>
 
-<% } %>
+</div>
 
 <%- include('partials/layout-fin') %>
 <script>
@@ -56,8 +152,24 @@
   <% } else if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>
-  // Quita ?ok=... de la URL: si recarga la pagina no se repite el aviso
-  history.replaceState(null, '', '/caja')
+  // Quita ?ok=... / ?error=... de la URL (si recarga no se repite el aviso) pero conserva el filtro de fechas
+  const urlLimpia = new URLSearchParams(location.search)
+  urlLimpia.delete('ok'); urlLimpia.delete('error')
+  history.replaceState(null, '', '/caja' + (urlLimpia.toString() ? '?' + urlLimpia.toString() : ''))
+
+  // Filtro de "Mis cortes": se aplica solo al elegir las fechas
+  const formMisCortes = document.getElementById('form-mis-cortes')
+  ;['desde', 'hasta'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      const { desde, hasta } = formMisCortes
+      if (!desde.value && !hasta.value) return
+      if (desde.value && hasta.value && desde.value > hasta.value) {
+        Swal.fire({ icon: 'warning', title: 'Revisa las fechas', text: 'La fecha "desde" no puede ser posterior a la fecha "hasta".' })
+        return
+      }
+      formMisCortes.submit()
+    })
+  })
 </script>
 </body>
 </html>

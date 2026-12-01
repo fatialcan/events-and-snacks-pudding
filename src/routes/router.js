@@ -24,6 +24,7 @@ const { requireCajaAbierta } = require('../middlewares/cajaAbierta')
 const movimientosController = require('../controllers/movimientosController')
 const cierreEventosController = require('../controllers/cierreEventosController')
 const garantiasSalonesController = require('../controllers/garantiasSalonesController')
+const dashboardController = require('../controllers/dashboardController')
 const { isAuthenticated } = authController
 
 
@@ -34,7 +35,7 @@ router.get('/logout', authController.logout)
 
 
 // Inicio: todos los usuarios con sesion, pero primero se valida que tengan sesion (isAuthenticated)
-router.get('/', isAuthenticated, (req, res) => res.render('index'))
+router.get('/', isAuthenticated, dashboardController.mostrar)
 
 
 // Usuarios (HU-01, HU-02): solo administrador
@@ -104,6 +105,7 @@ router.get('/caja', miCaja, cajaController.mostrar)
 router.post('/caja/abrir', miCaja, cajaController.abrir)
 router.get('/corte', miCaja, corteController.previa)
 router.post('/corte', miCaja, corteController.cerrar)
+router.get('/mis-cortes/:id', miCaja, corteController.detalleCajero)
 router.get('/cortes/:id', soloAdmin, corteController.detalle)
 router.get('/cortes', soloAdmin, corteController.listar)
 

@@ -64,8 +64,9 @@
             <input type="text" class="form-control" id="nombre" name="nombre" maxlength="100" required value="<%= datos.nombre %>">
           </div>
           <div class="col-md-5">
-            <label for="telefono" class="form-label">Teléfono (10 dígitos)</label>
-            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="20" required value="<%= datos.telefono %>">
+            <label for="telefono" class="form-label">Teléfono</label>
+            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="30" required
+                   value="<%= datos.telefono %>">
           </div>
         </div>
 
@@ -73,7 +74,7 @@
         <div class="row g-3 mb-3">
           <div class="col-md-8">
             <label for="calle" class="form-label">Calle</label>
-            <input type="text" class="form-control" id="calle" name="calle" maxlength="60" required value="<%= datos.calle %>">
+            <input t ype="text" class="form-control" id="calle" name="calle" maxlength="60" required value="<%= datos.calle %>">
           </div>
           <div class="col-md-4">
             <label for="numero" class="form-label">Número</label>
@@ -89,9 +90,8 @@
             <input type="text" class="form-control" id="ciudad" name="ciudad" maxlength="40" required value="<%= datos.ciudad %>">
           </div>
           <div class="col-md-4">
-            <label for="cp" class="form-label">Código postal</label>
-            <input type="text" inputmode="numeric" class="form-control" id="cp" name="cp" maxlength="5" required
-                   placeholder="5 dígitos" value="<%= datos.cp %>">
+            <label for="cp" class="form-label">Código postal <span class="text-muted small">(opcional)</span></label>
+            <input type="text" class="form-control" id="cp" name="cp" maxlength="10" value="<%= datos.cp %>">
           </div>
           <div class="col-md-8">
             <label for="referencias" class="form-label">Referencias <span class="text-muted small">(opcional)</span></label>
@@ -164,12 +164,11 @@
     const faltas = []
     if (!form.fecha.value) faltas.push('Elige la fecha.')
     if (!form.nombre.value.trim()) faltas.push('Escribe el nombre del cliente.')
-    if (!/^\d{10}$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('El teléfono debe tener 10 dígitos.')
+    if (!/^\+?\d+$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('Escribe un teléfono válido: solo números (puede empezar con +).')
     if (!form.calle.value.trim()) faltas.push('Escribe la calle.')
     if (!form.numero.value.trim()) faltas.push('Escribe el número del domicilio (o S/N).')
     if (!form.colonia.value.trim()) faltas.push('Escribe la colonia.')
     if (!form.ciudad.value.trim()) faltas.push('Escribe la ciudad o municipio.')
-    if (!/^\d{5}$/.test(form.cp.value.trim())) faltas.push('El código postal debe tener 5 dígitos.')
     if (form.metodo.value === 'efectivo') {
       if (!(parseFloat(form.recibido.value) >= TOTAL)) faltas.push('El efectivo recibido no cubre el total.')
     } else if (!form.folio.value.trim()) {

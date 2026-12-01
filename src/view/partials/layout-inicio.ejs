@@ -10,9 +10,13 @@
   const esCaja = rutaActual.startsWith('/caja/')
   const conCategorias = rutaActual === '/caja/comida-rapida' && typeof categorias !== 'undefined'
   const areasCaja = menu.filter(op => op.grupo === 'caja')
+  // El cajero, en el inicio (/), no ve la barra lateral: entra a sus secciones con las tarjetas.
+  // Dentro de cada seccion la barra aparece normal.
+  const sinMenu = rutaActual === '/' && user.role === 'cajero'
 %>
 <div class="app">
 
+  <% if (!sinMenu) { %>
   <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="barra-lateral" aria-label="Barra lateral">
     <a href="/" class="sidebar-marca" data-salida>
       <img src="/img/pompom.png" alt="" class="sidebar-marca__logo">
@@ -76,14 +80,17 @@
       </nav>
     <% } %>
   </aside>
+  <% } %>
 
   <div class="app-main">
     <header class="topbar">
+      <% if (!sinMenu) { %>
       <button type="button" class="btn btn-outline-secondary btn-sm d-lg-none"
               data-bs-toggle="offcanvas" data-bs-target="#barra-lateral"
               aria-controls="barra-lateral" aria-label="Abrir menú">
         <i class="bi bi-list fs-5"></i>
       </button>
+      <% } %>
 
       <% if (esCaja) { %>
         <%# Pestañas de area: el cajero cambia de vista de cobro sin pasar por el inicio %>
@@ -98,6 +105,12 @@
             </a>
           <% }) %>
         </nav>
+      <% } else if (sinMenu) { %>
+        <%# Sin barra lateral, el logo pasa a la barra superior %>
+        <a href="/" class="d-flex align-items-center gap-2 text-decoration-none">
+          <img src="/img/pompom.png" alt="" class="sidebar-marca__logo">
+          <span class="sidebar-marca__texto">Events and Snacks<small>Pudding</small></span>
+        </a>
       <% } else { %>
         <h1 class="topbar-titulo"><%= titulo %></h1>
       <% } %>

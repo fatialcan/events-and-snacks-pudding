@@ -11,9 +11,9 @@ const METODOS = ['efectivo', 'transferencia', 'tarjeta']
 
 
 // REGLAS DE ANTICIPACION (si el profesor las cambia, se cambian solo aqui)
-//   ANTICIPACION_MINIMA_DIAS: cuantos dias antes como minimo se puede apartar (1 = desde manana)
+//   ANTICIPACION_MINIMA_DIAS: cuantos dias antes como minimo se puede apartar (0 = se puede apartar el mismo dia, 1 = desde manana)
 //   DIAS_PARA_ANTICIPO: con menos dias que estos, el evento se paga COMPLETO (no se permite el 50%)
-const ANTICIPACION_MINIMA_DIAS = 1
+const ANTICIPACION_MINIMA_DIAS = 0
 const DIAS_PARA_ANTICIPO = 2
 const DIAS_SALDO = 1 // el saldo se liquida a mas tardar 1 dia antes del evento (siempre, sin importar cuando se aparto)
 
@@ -182,7 +182,10 @@ exports.agenda = async (req, res) => {
   })
 }
 
-
+// Hora actual en Mexico (HH:MM, 24 h). Mexico es UTC-6 todo el ano.
+function horaMexicoAhora() {
+  return new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(11, 16)
+}
 
 // ===================== APARTAR UN SALON (HU-27 y HU-28) =====================
 
@@ -193,9 +196,7 @@ exports.agenda = async (req, res) => {
 async function motivoNoApartable(cx, salon, fecha, hoy) {
   if (!salon || !salon.active) return 'Ese salón no existe o está dado de baja.'
   if (diasEntre(hoy, fecha) < ANTICIPACION_MINIMA_DIAS) {
-    return ANTICIPACION_MINIMA_DIAS === 1
-      ? 'Un salón se aparta desde mañana: la fecha no puede ser hoy ni anterior.'
-      : 'Un salón se aparta con al menos ' + ANTICIPACION_MINIMA_DIAS + ' días de anticipación.'
+    return 'La fecha del evento no puede ser anterior a hoy.'
   }
   const [eventos] = await cx.query('SELECT id FROM events WHERE space_id = ? AND event_date = ?', [salon.id, fecha])
   if (eventos.length > 0) return 'Ese salón ya está apartado para esa fecha.'
@@ -346,7 +347,9 @@ exports.apartar = async (req, res) => {
 
   if (!nombre) errores.push('Escribe el nombre del responsable del evento.')
   else if (nombre.length > 100) errores.push('El nombre no puede pasar de 100 caracteres.')
-  if (!/^\d{10}$/.test(telefono)) errores.push('El teléfono debe tener 10 dígitos.')
+    // Sin minimo de digitos (hay numeros de otros paises). El unico tope es la columna de la BD (20 caracteres)
+  if (!/^\+?\d+$/.test(telefono)) errores.push('Escribe un teléfono válido: solo números (puede empezar con +).')
+  else if (telefono.length > 20) errores.push('El teléfono es demasiado largo (máximo 20 caracteres sin espacios ni guiones).')
   if (!calle) errores.push('Escribe la calle del domicilio del responsable.')
   else if (calle.length > 60) errores.push('La calle no puede pasar de 60 caracteres.')
   if (!numero) errores.push('Escribe el número del domicilio (o "S/N").')
@@ -355,12 +358,12 @@ exports.apartar = async (req, res) => {
   else if (colonia.length > 50) errores.push('La colonia no puede pasar de 50 caracteres.')
   if (!ciudad) errores.push('Escribe la ciudad o municipio.')
   else if (ciudad.length > 40) errores.push('La ciudad no puede pasar de 40 caracteres.')
-  if (!/^\d{5}$/.test(cp)) errores.push('El código postal debe tener 5 dígitos.')
+    // El codigo postal es opcional y de cualquier formato; el tope solo cuida que el domicilio quepa en 255 caracteres
+  if (cp.length > 10) errores.push('El código postal no puede pasar de 10 caracteres.')
   if (referencias.length > 60) errores.push('Las referencias no pueden pasar de 60 caracteres.')
 
   // "Hidalgo #12, Col. Centro, Uriangato, C.P. 38980. Ref: casa azul" (maximo 246 caracteres, caben en los 255 de la columna)
-  const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}, C.P. ${cp}` + (referencias ? `. Ref: ${referencias}` : '')
-
+    const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}` + (cp ? `, C.P. ${cp}` : '') + (referencias ? `. Ref: ${referencias}` : '')
   // Brincolines elegidos: llegan como un id (uno solo marcado) o como una lista. Deben ser
   // EXACTAMENTE los que incluye el salon y no repetirse.
   const elegidos = [...new Set([].concat(body.brincolines || []).map(Number))].filter((n) => Number.isInteger(n) && n > 0)
@@ -386,8 +389,8 @@ exports.apartar = async (req, res) => {
   if (conAlimentos) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(horaTexto)) {
       errores.push('Captura la hora de entrega de los alimentos.')
-    } else if (horaTexto < HORA_INICIO || horaTexto > HORA_FIN) {
-      errores.push('Los alimentos se entregan entre las 10:00 am y las 10:00 pm.')
+    } else if (fecha === hoy && horaTexto <= horaMexicoAhora()) {
+      errores.push('El evento es hoy: la hora de entrega de los alimentos debe ser posterior a la hora actual.')
     } else {
       // Mexico es UTC-6 todo el ano (sin horario de verano): la hora local se pasa a UTC
       entrega = new Date(fecha + 'T' + horaTexto + ':00-06:00').toISOString().slice(0, 19).replace('T', ' ')
@@ -410,7 +413,7 @@ exports.apartar = async (req, res) => {
   const dias = diasEntre(hoy, fecha)
   const pago = body.pago === 'completo' ? 'completo' : 'anticipo'
   if (pago === 'anticipo' && dias < DIAS_PARA_ANTICIPO) {
-    errores.push('Faltan ' + dias + ' día(s) para el evento: debe pagarse completo.')
+    errores.push(dias === 0 ? 'El evento es hoy: debe pagarse completo.' : 'Faltan ' + dias + ' día(s) para el evento: debe pagarse completo.')
   }
 
   // El precio sale de la BASE DE DATOS, nunca del formulario (el navegador no manda montos)

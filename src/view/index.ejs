@@ -1,33 +1,230 @@
+<%# Inicio.
+    - Administrador: DASHBOARD (dashboardController.mostrar manda hoyTexto, cuentas, brincolines, espacios, ventas, admin).
+    - Los demas roles (cajero, cocinero, mesero, limpieza): saludo + tarjetas de acceso, como siempre.
+      El cajero ademas NO ve la barra lateral aqui (lo decide partials/layout-inicio.ejs). %>
 <%- include('partials/head', { titulo: 'Inicio' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Inicio' }) %>
 
-<div class="card shadow-sm p-4 mb-4">
-  <h4 class="mb-1">Hola, <%= user.name %></h4>
-  <p class="mb-2 text-muted">
-    Rol: <span class="badge badge-rol"><%= etiquetas.roles[user.role] %></span>
-    <% if (user.role === 'cajero') { %>
-      · Áreas:
-      <% user.areas.forEach(a => { %>
-        <span class="badge badge-area"><%= etiquetas.areas[a] %></span>
-      <% }) %>
-    <% } %>
-  </p>
-  <p class="mb-0">Estas son las secciones a las que tienes acceso:</p>
-</div>
+<% if (esAdmin) { %>
+  <%# =====================  ADMINISTRADOR: DASHBOARD  ===================== %>
+  <% const c = cuentas || {} %>
 
-<div class="row g-3">
-  <% menu.filter(op => op.ruta !== '/').forEach(op => { %>
-    <div class="col-sm-6 col-lg-4">
-      <a href="<%= op.ruta %>" class="text-decoration-none">
-        <div class="card card-modulo shadow-sm p-4 h-100">
-          <i class="bi <%= op.icono %> fs-1"></i>
-          <div class="fs-5 fw-semibold mt-2"><%= op.titulo %></div>
-        </div>
-      </a>
+  <%# ---------- Saludo ---------- %>
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+    <div>
+      <h4 class="mb-1">Hola, <%= user.name %></h4>
+      <div class="text-muted small"><span class="badge badge-rol"><%= etiquetas.roles[user.role] %></span></div>
     </div>
-  <% }) %>
-</div>
+    <div class="text-muted small"><i class="bi bi-calendar3"></i> <%= hoyTexto %></div>
+  </div>
+
+  <%# Pendientes que requieren al administrador (solo se muestran los que tienen algo) %>
+  <% const avisos = [
+       { n: admin.solicitudes, texto: 'Solicitudes por revisar', ruta: '/solicitudes', icono: 'bi-clipboard-check-fill' },
+       { n: c.garantias, texto: 'Brincolines reparados por reactivar', ruta: '/garantias', icono: 'bi-arrow-counterclockwise' },
+       { n: c.limpiezaDanos, texto: 'Brincolines dañados', ruta: '/limpieza/danos', icono: 'bi-exclamation-triangle' },
+       { n: c.cocina, texto: 'Comandas sin tomar en cocina', ruta: '/cocina', icono: 'bi-fire' },
+       { n: c.eventos, texto: 'Pedidos de eventos sin empezar', ruta: '/cocina/eventos', icono: 'bi-calendar-event' }
+     ].filter(a => Number(a.n) > 0) %>
+  <div class="row g-2 mb-3">
+    <% avisos.forEach(a => { %>
+      <div class="col-sm-6 col-xl-4">
+        <a href="<%= a.ruta %>" class="aviso-inicio">
+          <i class="bi <%= a.icono %>"></i>
+          <span class="aviso-inicio__texto"><%= a.texto %></span>
+          <span class="badge rounded-pill text-bg-danger"><%= a.n %></span>
+        </a>
+      </div>
+    <% }) %>
+
+    <%# Agenda: botones que abren la lista en una ventana. El numero = rentas/eventos de hoy y de los proximos 7 dias %>
+    <div class="col-sm-6 col-xl-4">
+      <button type="button" class="aviso-inicio" data-bs-toggle="modal" data-bs-target="#modal-rentas">
+        <i class="bi bi-balloon-fill"></i>
+        <span class="aviso-inicio__texto">Próximas rentas de brincolines</span>
+        <% if (brincolines.hoy + brincolines.proximas > 0) { %><span class="badge rounded-pill text-bg-warning"><%= brincolines.hoy + brincolines.proximas %></span><% } %>
+      </button>
+    </div>
+    <div class="col-sm-6 col-xl-4">
+      <button type="button" class="aviso-inicio" data-bs-toggle="modal" data-bs-target="#modal-eventos">
+        <i class="bi bi-cake2"></i>
+        <span class="aviso-inicio__texto">Próximos eventos en salón</span>
+        <% if (espacios.hoy + espacios.proximos > 0) { %><span class="badge rounded-pill text-bg-warning"><%= espacios.hoy + espacios.proximos %></span><% } %>
+      </button>
+    </div>
+  </div>
+
+  <%# Tarjetas de numeros: total del dia y una por area %>
+  <div class="row g-3 mb-3">
+    <div class="col-sm-6 col-xl-3">
+      <div class="card stat-card p-3 h-100 stat-card--destacada">
+        <div class="stat-card__rotulo"><i class="bi bi-cash-coin"></i> Ventas de hoy</div>
+        <div class="stat-card__valor"><%= ventas.totalHoy %></div>
+        <div class="stat-card__nota">Cobros menos devoluciones</div>
+      </div>
+    </div>
+    <% Object.values(ventas.hoyPorArea).forEach(a => { %>
+      <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card p-3 h-100">
+          <div class="stat-card__rotulo"><%= a.nombre %></div>
+          <div class="stat-card__valor"><%= a.texto %></div>
+          <div class="stat-card__nota">Hoy</div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-8">
+      <div class="card p-3 h-100">
+        <h6 class="mb-3">Ventas de los últimos 7 días</h6>
+        <div class="grafica-caja"><canvas id="grafica-ventas"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card p-3 h-100">
+        <h6 class="mb-3">Cajas abiertas <span class="badge badge-rol"><%= admin.cajasAbiertas.length %></span></h6>
+        <% if (admin.cajasAbiertas.length === 0) { %>
+          <p class="text-muted small mb-0">No hay cajas abiertas en este momento.</p>
+        <% } else { %>
+          <ul class="list-group list-group-flush">
+            <% admin.cajasAbiertas.forEach(cx => { %>
+              <li class="list-group-item px-0 bg-transparent">
+                <div class="fw-semibold"><%= cx.cajero %></div>
+                <div class="text-muted small">Desde <%= cx.desde %></div>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+        <a href="/cortes" class="btn btn-outline-secondary btn-sm mt-auto align-self-start">Ver cortes</a>
+      </div>
+    </div>
+  </div>
+
+  <%# ---------- Ventanas de la agenda (se abren con los botones de arriba) ---------- %>
+  <div class="modal fade" id="modal-rentas" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="bi bi-balloon-fill"></i> Próximas rentas de brincolines</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <% if (brincolines.lista.length === 0) { %>
+            <p class="text-muted mb-0">No hay rentas agendadas.</p>
+          <% } else { %>
+            <ul class="list-group list-group-flush">
+              <% brincolines.lista.forEach(r => { %>
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                  <div>
+                    <div class="fw-semibold"><%= r.brincolin %></div>
+                    <div class="text-muted small"><%= r.cliente %></div>
+                  </div>
+                  <div class="text-end">
+                    <span class="badge <%= r.esHoy ? 'text-bg-warning' : 'text-bg-light border' %>"><%= r.esHoy ? 'Hoy' : r.fecha %></span>
+                    <div><a href="/caja/brincolines/rentas/<%= r.id %>" class="small">Ver renta</a></div>
+                  </div>
+                </li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modal-eventos" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="bi bi-cake2"></i> Próximos eventos en salón</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <% if (espacios.lista.length === 0) { %>
+            <p class="text-muted mb-0">No hay eventos apartados.</p>
+          <% } else { %>
+            <ul class="list-group list-group-flush">
+              <% espacios.lista.forEach(e => { %>
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                  <div>
+                    <div class="fw-semibold"><%= e.salon %></div>
+                    <div class="text-muted small"><%= e.responsable %></div>
+                  </div>
+                  <div class="text-end">
+                    <span class="badge <%= e.enCurso ? 'text-bg-success' : (e.esHoy ? 'text-bg-warning' : 'text-bg-light border') %>"><%= e.enCurso ? 'En curso' : (e.esHoy ? 'Hoy' : e.fecha) %></span>
+                    <div><a href="/caja/espacios/eventos/<%= e.id %>" class="small">Ver evento</a></div>
+                  </div>
+                </li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<% } else { %>
+  <%# =====================  OTROS ROLES: saludo + tarjetas de acceso (como siempre)  ===================== %>
+  <div class="card shadow-sm p-4 mb-4">
+    <h4 class="mb-1">Hola, <%= user.name %></h4>
+    <p class="mb-2 text-muted">
+      Usuario: <span class="badge badge-rol"><%= etiquetas.roles[user.role] %></span>
+      <% if (user.role === 'cajero') { %>
+        · Áreas:
+        <% user.areas.forEach(a => { %>
+          <span class="badge badge-area"><%= etiquetas.areas[a] %></span>
+        <% }) %>
+      <% } %>
+    </p>
+    <p class="mb-0">Estas son las secciones a las que tienes acceso:</p>
+  </div>
+
+  <div class="row g-3">
+    <% menu.filter(op => op.ruta !== '/').forEach(op => { %>
+      <div class="col-sm-6 col-lg-4">
+        <a href="<%= op.ruta %>" class="text-decoration-none">
+          <div class="card card-modulo shadow-sm p-4 h-100">
+            <i class="bi <%= op.icono %> fs-1"></i>
+            <div class="fs-5 fw-semibold mt-2"><%= op.titulo %></div>
+          </div>
+        </a>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
 
 <%- include('partials/layout-fin') %>
+
+<% if (esAdmin) { %>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script>
+    // Datos que manda el servidor (el replace evita que un "<" en un texto cierre el script)
+    const datos = <%- JSON.stringify(ventas.grafica).replace(/</g, '\\u003c') %>
+    // Colores de la paleta Pudding, uno por area
+    const colores = { comida_rapida: '#FFD96B', brincolines: '#FFB3CC', espacios: '#9FDDBB' }
+    new Chart(document.getElementById('grafica-ventas'), {
+      type: 'bar',
+      data: {
+        labels: datos.etiquetas,
+        datasets: datos.series.map(s => ({
+          label: s.nombre, data: s.datos, backgroundColor: colores[s.area], borderRadius: 4
+        }))
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: { callbacks: { label: (i) => i.dataset.label + ': $' + i.parsed.y.toLocaleString('es-MX', { minimumFractionDigits: 2 }) } }
+        },
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, ticks: { callback: (v) => '$' + v.toLocaleString('es-MX') } }
+        }
+      }
+    })
+  </script>
+<% } %>
 </body>
 </html>

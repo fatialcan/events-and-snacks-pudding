@@ -1,7 +1,9 @@
-<%# Detalle de un corte (HU-18): solo lectura y solo para el administrador.
-    El cajero hace su corte "a ciegas" (corte-cierre.ejs) y no ve este resumen.
-    El controlador (corteController.detalle) manda: corte, caja, areas, totalesMetodo,
-    devoluciones, cancelaciones y movimientos, todo ya formateado como dinero. %>
+<%# Detalle de un corte (HU-18). Solo lectura.
+    - ADMINISTRADOR (/cortes/:id): ve el corte completo, con efectivo esperado y diferencia.
+    - CAJERO (/mis-cortes/:id): ve SU corte ya cerrado, sin el efectivo esperado ni la diferencia
+      (esCajero = true; el controlador ni siquiera manda "caja").
+    El controlador manda: esCajero, corte, caja (solo admin), areas, totalesMetodo, devoluciones,
+    cancelaciones, devolucionesLista, cancelacionesLista y movimientos, todo ya formateado como dinero. %>
 <%- include('partials/head', { titulo: 'Corte del día' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Corte del día' }) %>
 
@@ -22,38 +24,49 @@
 
 <div class="row g-3 mb-3">
 
-  <%# ---------- EFECTIVO: lo unico que mueve el cajon ---------- %>
-  <div class="col-lg-5">
-    <div class="card shadow-sm p-4 h-100">
-      <div class="mi-caja__saldo-rotulo">Efectivo esperado en caja</div>
-      <div class="mi-caja__saldo"><%= caja.esperado %></div>
-
-      <table class="table table-sm mb-2 mi-caja__desglose">
-        <tbody>
-          <tr><td>Fondo inicial</td><td class="text-end"><%= caja.fondo %></td></tr>
-          <tr><td>+ Cobros en efectivo</td><td class="text-end"><%= caja.cobros %></td></tr>
-          <tr><td>+ Entradas</td><td class="text-end"><%= caja.entradas %></td></tr>
-          <tr><td>− Salidas</td><td class="text-end"><%= caja.salidas %></td></tr>
-          <tr><td>− Devoluciones en efectivo</td><td class="text-end"><%= caja.devoluciones %></td></tr>
-        </tbody>
-      </table>
-
-      <% if (corte.contado !== null) { %>
-        <hr>
-        <div class="d-flex justify-content-between"><span>Efectivo contado</span><strong><%= corte.contado %></strong></div>
-        <div class="d-flex justify-content-between mt-1">
-          <span>Diferencia</span>
-          <% if (corte.estado === 'cuadra') { %>
-            <span class="badge text-bg-success">Cuadra · $0.00</span>
-          <% } else if (corte.estado === 'sobrante') { %>
-            <span class="badge text-bg-warning">Sobrante · <%= corte.diferencia %></span>
-          <% } else { %>
-            <span class="badge text-bg-danger">Faltante · <%= corte.diferencia %></span>
-          <% } %>
-        </div>
-      <% } %>
+  <% if (esCajero) { %>
+    <%# ---------- CAJERO: solo lo que el mismo capturo; el esperado y la diferencia los ve el administrador ---------- %>
+    <div class="col-lg-5">
+      <div class="card shadow-sm p-4 h-100">
+        <div class="mi-caja__saldo-rotulo">Efectivo contado</div>
+        <div class="mi-caja__saldo"><%= corte.contado %></div>
+        <p class="text-muted small mb-0 mt-2">Tu caja ya está cerrada. El administrador revisa el resultado del corte.</p>
+      </div>
     </div>
-  </div>
+  <% } else { %>
+    <%# ---------- EFECTIVO: lo unico que mueve el cajon ---------- %>
+    <div class="col-lg-5">
+      <div class="card shadow-sm p-4 h-100">
+        <div class="mi-caja__saldo-rotulo">Efectivo esperado en caja</div>
+        <div class="mi-caja__saldo"><%= caja.esperado %></div>
+
+        <table class="table table-sm mb-2 mi-caja__desglose">
+          <tbody>
+            <tr><td>Fondo inicial</td><td class="text-end"><%= caja.fondo %></td></tr>
+            <tr><td>+ Cobros en efectivo</td><td class="text-end"><%= caja.cobros %></td></tr>
+            <tr><td>+ Entradas</td><td class="text-end"><%= caja.entradas %></td></tr>
+            <tr><td>− Salidas</td><td class="text-end"><%= caja.salidas %></td></tr>
+            <tr><td>− Devoluciones en efectivo</td><td class="text-end"><%= caja.devoluciones %></td></tr>
+          </tbody>
+        </table>
+
+        <% if (corte.contado !== null) { %>
+          <hr>
+          <div class="d-flex justify-content-between"><span>Efectivo contado</span><strong><%= corte.contado %></strong></div>
+          <div class="d-flex justify-content-between mt-1">
+            <span>Diferencia</span>
+            <% if (corte.estado === 'cuadra') { %>
+              <span class="badge text-bg-success">Cuadra · $0.00</span>
+            <% } else if (corte.estado === 'sobrante') { %>
+              <span class="badge text-bg-warning">Sobrante · <%= corte.diferencia %></span>
+            <% } else { %>
+              <span class="badge text-bg-danger">Faltante · <%= corte.diferencia %></span>
+            <% } %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
 
   <%# ---------- COBROS POR AREA Y FORMA DE PAGO ---------- %>
   <div class="col-lg-7">
@@ -86,7 +99,9 @@
           </tfoot>
         </table>
       </div>
-      <small class="text-muted">Solo el efectivo está en el cajón. Lo cobrado con tarjeta o transferencia se reporta aquí, pero no cuenta para la diferencia.</small>
+      <% if (!esCajero) { %>
+        <small class="text-muted">Solo el efectivo está en el cajón. Lo cobrado con tarjeta o transferencia se reporta aquí, pero no cuenta para la diferencia.</small>
+      <% } %>
 
       <div class="row g-2 mt-3">
         <div class="col-sm-6">
@@ -106,6 +121,62 @@
       </div>
     </div>
   </div>
+</div>
+
+<%# ---------- DEVOLUCIONES Y CANCELACIONES: una linea corta por cada una (estilo ticket) ----------
+    Linea 1: hora, que fue y el motivo entre comillas, monto.  Linea 2 (chica): folio, cliente, quien pidio y quien autorizo. %>
+<%
+  const conceptos = {
+    comanda: 'Comanda', renta_brincolin: 'Renta de brincolín', anticipo_evento: 'Anticipo de evento',
+    saldo_evento: 'Saldo de evento', pago_total_evento: 'Pago de evento', garantia: 'Garantía'
+  }
+%>
+<h6 class="text-muted"><i class="bi bi-arrow-return-left"></i> Devoluciones</h6>
+<div class="card shadow-sm p-3 mb-3">
+  <% if (devolucionesLista.length === 0) { %>
+    <div class="text-center text-muted py-2">No hubo devoluciones</div>
+  <% } %>
+  <ul class="list-group list-group-flush">
+    <% devolucionesLista.forEach(d => { %>
+      <li class="list-group-item px-0">
+        <div class="d-flex justify-content-between gap-2">
+          <span>
+            <strong><%= d.hora %></strong> · Devolución de <%= conceptos[d.concepto] || d.concepto %>
+            <% if (d.motivo) { %>"<%= d.motivo %>"<% } %>
+          </span>
+          <strong class="text-nowrap">− <%= d.monto %></strong>
+        </div>
+        <small class="text-muted">
+          <%= d.folio %><% if (d.cliente) { %> · <%= d.cliente %><% } %> · <%= etiquetas.areas[d.area] %> · <span class="text-capitalize"><%= d.metodo %></span>
+          <% if (d.solicito) { %> · Pidió: <%= d.solicito %><% } %><% if (d.autorizo) { %> · Autorizó: <%= d.autorizo %><% } %>
+        </small>
+      </li>
+    <% }) %>
+  </ul>
+</div>
+
+<h6 class="text-muted"><i class="bi bi-x-octagon"></i> Cancelaciones</h6>
+<div class="card shadow-sm p-3 mb-3">
+  <% if (cancelacionesLista.length === 0) { %>
+    <div class="text-center text-muted py-2">No hubo cancelaciones</div>
+  <% } %>
+  <ul class="list-group list-group-flush">
+    <% cancelacionesLista.forEach(c => { %>
+      <li class="list-group-item px-0">
+        <div class="d-flex justify-content-between gap-2">
+          <span>
+            <strong><%= c.hora %></strong> · Cancelación
+            <% if (c.motivo) { %>"<%= c.motivo %>"<% } %>
+          </span>
+          <strong class="text-nowrap"><%= c.monto %></strong>
+        </div>
+        <small class="text-muted">
+          <%= c.folio %> · <%= c.tipo %><% if (c.cliente) { %> · <%= c.cliente %><% } %>
+          <% if (c.solicito) { %> · Pidió: <%= c.solicito %><% } %><% if (c.autorizo) { %> · Autorizó: <%= c.autorizo %><% } %>
+        </small>
+      </li>
+    <% }) %>
+  </ul>
 </div>
 
 <%# ---------- ENTRADAS Y SALIDAS ---------- %>
@@ -135,7 +206,11 @@
   </div>
 </div>
 
-<a href="/cortes" class="btn btn-primary"><i class="bi bi-arrow-left"></i> Volver a cortes</a>
+<% if (esCajero) { %>
+  <a href="/caja" class="btn btn-primary"><i class="bi bi-arrow-left"></i> Volver a Mi caja</a>
+<% } else { %>
+  <a href="/cortes" class="btn btn-primary"><i class="bi bi-arrow-left"></i> Volver a cortes</a>
+<% } %>
 <a href="/" class="btn btn-outline-secondary"><i class="bi bi-house-door-fill"></i> Ir al inicio</a>
 
 <%- include('partials/layout-fin') %>
@@ -150,4 +225,3 @@
 </script>
 </body>
 </html>
-

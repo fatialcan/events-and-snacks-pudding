@@ -1,0 +1,67 @@
+/* ==========================================================================
+   inicio.css — dashboard de la pantalla de inicio (index.ejs)
+   ========================================================================== */
+
+/* Tarjetas de numeros */
+.stat-card {
+  display: flex;
+  flex-direction: column;
+}
+.stat-card__rotulo {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--c-texto-suave);
+}
+.stat-card__valor {
+  margin-top: .25rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--c-tinta);
+}
+.stat-card__valor small {
+  font-size: .85rem;
+  font-weight: 500;
+  color: var(--c-texto-suave);
+}
+.stat-card__nota {
+  margin-top: .25rem;
+  font-size: .8125rem;
+  color: var(--c-texto-suave);
+}
+.stat-card--destacada { background: var(--c-amarillo-suave); border-color: var(--c-amarillo); }
+.stat-card--ok        { border-left: 4px solid var(--c-verde); }
+.stat-card--alerta    { border-left: 4px solid var(--c-rojo); }
+
+/* Avisos de pendientes: toda la tarjeta es un enlace a la pantalla donde se atiende */
+.aviso-inicio {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .6rem .85rem;
+  background: var(--c-papel);
+  border: 1px solid var(--c-borde);
+  border-radius: var(--bs-border-radius);
+  color: var(--c-tinta);
+  text-decoration: none;
+  transition: border-color .15s, background-color .15s;
+}
+.aviso-inicio:hover {
+  border-color: var(--c-amarillo);
+  background: var(--c-amarillo-suave);
+  color: var(--c-tinta);
+}
+.aviso-inicio__texto { flex: 1; font-size: .875rem; font-weight: 500; }
+
+/* Contenedor con alto fijo: Chart.js necesita uno para no crecer sin limite */
+.grafica-caja { position: relative; height: 280px; }
+
+/* .aviso-inicio tambien se usa en <button> (abre una ventana): se le quita el aspecto de boton del navegador */
+button.aviso-inicio {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}

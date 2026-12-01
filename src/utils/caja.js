@@ -143,6 +143,77 @@ async function detalleCorte(cx, sesionId) {
   return { caja, cobros, devoluciones, cancelaciones }
 }
 
+// DETALLE de las devoluciones de una sesion: una fila por devolucion, con el area, el cliente,
+// el motivo y quien la pidio y la autorizo (viene de la solicitud de aprobacion). Dinero en centavos.
+async function listarDevoluciones(cx, sesionId) {
+  const [filas] = await cx.query(
+    `SELECT p.id, p.created_at, p.amount, p.method, p.concept, p.order_id, p.rental_id, p.event_id,
+            CASE WHEN p.order_id IS NOT NULL THEN 'comida_rapida'
+                 WHEN p.rental_id IS NOT NULL THEN 'brincolines'
+                 ELSE 'espacios' END AS area,
+            COALESCE(o.customer_name, cr.name, ce.name) AS cliente,
+            ar.reason AS motivo, ur.name AS solicito, ua.name AS autorizo
+       FROM payments p
+       LEFT JOIN approval_requests ar ON ar.id = p.approval_request_id
+       LEFT JOIN users ur ON ur.id = ar.requested_by
+       LEFT JOIN users ua ON ua.id = ar.reviewed_by
+       LEFT JOIN orders o ON o.id = p.order_id
+       LEFT JOIN bouncer_rentals br ON br.id = p.rental_id
+       LEFT JOIN customers cr ON cr.id = br.customer_id
+       LEFT JOIN events ev ON ev.id = p.event_id
+       LEFT JOIN customers ce ON ce.id = ev.customer_id
+      WHERE p.cash_session_id = ? AND p.kind = 'devolucion'
+      ORDER BY p.id`,
+    [sesionId]
+  )
+  return filas.map((f) => ({
+    id: f.id,
+    hora: f.created_at,
+    area: f.area,
+    concepto: f.concept,
+    metodo: f.method,
+    folio: f.order_id ? 'Comanda #' + f.order_id : f.rental_id ? 'Renta #' + f.rental_id : 'Evento #' + f.event_id,
+    cliente: f.cliente || null,
+    motivo: f.motivo || null,
+    solicito: f.solicito || null,
+    autorizo: f.autorizo || null,
+    monto: aCentavos(f.amount)
+  }))
+}
+
+// DETALLE de las cancelaciones de una sesion: comandas COBRADAS en esta caja que luego se cancelaron.
+// "cobrado" es lo que se cobro en ESTA sesion por esa comanda; el motivo sale de la solicitud aprobada.
+async function listarCancelaciones(cx, sesionId) {
+  const [filas] = await cx.query(
+    `SELECT o.id, o.type, o.customer_name, o.table_number, o.cancelled_at,
+            (SELECT SUM(p2.amount) FROM payments p2
+              WHERE p2.order_id = o.id AND p2.cash_session_id = ? AND p2.kind = 'cobro') AS cobrado,
+            MAX(ar.reason) AS motivo, MAX(ur.name) AS solicito, MAX(ua.name) AS autorizo
+       FROM orders o
+       LEFT JOIN approval_requests ar ON ar.order_id = o.id AND ar.status = 'aprobada'
+            AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')
+       LEFT JOIN users ur ON ur.id = ar.requested_by
+       LEFT JOIN users ua ON ua.id = ar.reviewed_by
+      WHERE o.status = 'cancelada'
+        AND EXISTS (SELECT 1 FROM payments p
+                     WHERE p.order_id = o.id AND p.cash_session_id = ? AND p.kind = 'cobro')
+      GROUP BY o.id, o.type, o.customer_name, o.table_number, o.cancelled_at
+      ORDER BY o.id`,
+    [sesionId, sesionId]
+  )
+  return filas.map((f) => ({
+    id: f.id,
+    hora: f.cancelled_at,
+    folio: 'Comanda #' + f.id,
+    tipo: f.type === 'aqui' ? 'Mesa ' + f.table_number : f.type === 'llevar' ? 'Para llevar' : 'Alimentos de evento',
+    cliente: f.customer_name || null,
+    motivo: f.motivo || null,
+    solicito: f.solicito || null,
+    autorizo: f.autorizo || null,
+    monto: aCentavos(f.cobrado)
+  }))
+}
+
 // Listado de cortes (cajas abiertas y cerradas) para el administrador (HU-18).
 // filtros: { cajeroId, desde, hasta } -- todos opcionales. desde/hasta son fechas AAAA-MM-DD
 // y se comparan contra el DIA DE APERTURA en hora de Mexico: la BD guarda UTC, y Mexico es
@@ -194,4 +265,4 @@ async function listarCortes(cx, { cajeroId, desde, hasta, limite = 100 } = {}) {
   })
 }
 
-module.exports = { aCentavos, leerMonto, sesionAbierta, resumenSesion, ventasPorMetodo, detalleCorte, listarCortes, AREAS, METODOS }
+module.exports = { aCentavos, leerMonto, sesionAbierta, resumenSesion, ventasPorMetodo, detalleCorte, listarDevoluciones, listarCancelaciones, listarCortes, AREAS, METODOS }

@@ -3,12 +3,11 @@
       salon        -> el salon elegido en la disponibilidad
       datos        -> lo capturado (fecha, nombre, telefono, domicilio, brincolines, alimentos, hora, cantidades, pago, metodo, recibido, folio)
       categorias   -> menu agrupado por categoria [{ nombre, platillos: [{ id, name, precio }] }], con el precio de hoy
-      horario      -> { inicio, fin } del evento (hora de entrega de alimentos permitida)
       errores      -> lista de mensajes (vacia si todo va bien)
       libres       -> brincolines que se pueden elegir ESE dia
       fechaTexto   -> la fecha del evento en letras
       soloCompleto -> true si faltan pocos dias y NO se permite el 50%
-      dias         -> dias que faltan para el evento
+      dias         -> dias que faltan para el evento (0 = el evento es hoy)
       montos       -> renta, comida, total, anticipo (50%) y garantia, en pesos (los calcula el servidor) %>
 <%- include('partials/head', { titulo: 'Apartar salón' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Apartar salón' }) %>
@@ -62,8 +61,9 @@
             <input type="text" class="form-control" id="nombre" name="nombre" maxlength="100" required value="<%= datos.nombre %>">
           </div>
           <div class="col-md-5">
-            <label for="telefono" class="form-label">Teléfono (10 dígitos)</label>
-            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="20" required value="<%= datos.telefono %>">
+            <label for="telefono" class="form-label">Teléfono</label>
+            <input type="tel" class="form-control" id="telefono" name="telefono" maxlength="30" required
+                   value="<%= datos.telefono %>">
           </div>
           <div class="col-md-8">
             <label for="calle" class="form-label">Calle</label>
@@ -83,9 +83,8 @@
             <input type="text" class="form-control" id="ciudad" name="ciudad" maxlength="40" required value="<%= datos.ciudad %>">
           </div>
           <div class="col-md-4">
-            <label for="cp" class="form-label">Código postal</label>
-            <input type="text" inputmode="numeric" class="form-control" id="cp" name="cp" maxlength="5" required
-                   placeholder="5 dígitos" value="<%= datos.cp %>">
+            <label for="cp" class="form-label">Código postal <span class="text-muted small">(opcional)</span></label>
+            <input type="text" class="form-control" id="cp" name="cp" maxlength="10" value="<%= datos.cp %>">
           </div>
           <div class="col-md-8">
             <label for="referencias" class="form-label">Referencias <span class="text-muted small">(opcional)</span></label>
@@ -125,8 +124,10 @@
           <div class="row g-3 mb-3">
             <div class="col-md-5">
               <label for="hora" class="form-label">Hora de entrega</label>
-              <input type="time" class="form-control" id="hora" name="hora" min="<%= horario.inicio %>" max="<%= horario.fin %>" value="<%= datos.hora %>">
-              <div class="form-text">Entre las 10:00 am y las 10:00 pm.</div>
+              <input type="time" class="form-control" id="hora" name="hora" value="<%= datos.hora %>">
+              <div class="form-text">
+              <% if (dias === 0) { %>El evento es hoy: debe ser posterior a la hora actual.<% } else { %>A cualquier hora.<% } %>
+              </div>
             </div>
           </div>
           <% if (categorias.length === 0) { %>
@@ -160,7 +161,7 @@
           </div>
           <% if (soloCompleto) { %>
             <div class="form-text text-danger">
-              Falta<%= dias === 1 ? '' : 'n' %> <%= dias %> día<%= dias === 1 ? '' : 's' %> para el evento: debe pagarse completo.
+              <% if (dias === 0) { %>El evento es hoy: debe pagarse completo.<% } else { %>Falta<%= dias === 1 ? '' : 'n' %> <%= dias %> día<%= dias === 1 ? '' : 's' %> para el evento: debe pagarse completo.<% } %>
             </div>
           <% } else { %>
             <div class="form-text">El saldo se paga a más tardar el día anterior al evento.</div>
@@ -304,9 +305,12 @@
   // Solo la renta y la garantia vienen del servidor (en pesos); lo demas se calcula aqui en centavos
   const RENTA = Math.round(<%- JSON.stringify(montos.renta) %> * 100)
   const GARANTIA = Math.round(<%- JSON.stringify(montos.garantia) %> * 100)
-  const HORA_INICIO = <%- JSON.stringify(horario.inicio) %>
-  const HORA_FIN = <%- JSON.stringify(horario.fin) %>
   const INCLUIDOS = <%- JSON.stringify(salon.included_bouncers) %>
+  const EVENTO_HOY = <%- JSON.stringify(dias === 0) %>
+  // Hora actual en Mexico (HH:MM, 24 h), igual que la que usa el servidor
+  function horaMexicoAhora() {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
+  }
   const form = document.getElementById('form-apartado')
   const dinero = (centavos) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(centavos / 100)
   const cantidades = Array.from(document.querySelectorAll('.cantidad-platillo'))
@@ -426,16 +430,19 @@
     e.preventDefault()
     const faltas = []
     if (!form.nombre.value.trim()) faltas.push('Escribe el nombre del responsable.')
-    if (!/^\d{10}$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('El teléfono debe tener 10 dígitos.')
+    if (!/^\+?\d+$/.test(form.telefono.value.replace(/[\s\-()]/g, ''))) faltas.push('Escribe un teléfono válido: solo números (puede empezar con +).')
     if (!form.calle.value.trim()) faltas.push('Escribe la calle.')
     if (!form.numero.value.trim()) faltas.push('Escribe el número del domicilio (o S/N).')
     if (!form.colonia.value.trim()) faltas.push('Escribe la colonia.')
     if (!form.ciudad.value.trim()) faltas.push('Escribe la ciudad o municipio.')
-    if (!/^\d{5}$/.test(form.cp.value.trim())) faltas.push('El código postal debe tener 5 dígitos.')
     if (contarBrincolines() !== INCLUIDOS) faltas.push('Elige ' + INCLUIDOS + ' brincolín(es).')
     if (conAlimentos()) {
-      if (!form.hora.value || form.hora.value < HORA_INICIO || form.hora.value > HORA_FIN) faltas.push('Captura la hora de entrega de los alimentos (entre 10:00 am y 10:00 pm).')
-      if (montosActuales().comida === 0) faltas.push('Elige al menos un platillo, o marca "Sin alimentos".')
+     if (!form.hora.value) {
+        faltas.push('Captura la hora de entrega de los alimentos.')
+      } else if (EVENTO_HOY && form.hora.value <= horaMexicoAhora()) {
+        faltas.push('El evento es hoy: la hora de entrega debe ser posterior a la hora actual (' + horaMexicoAhora() + ').')
+      }
+      if (montosActuales().comida === 0) faltas.push('Elige al menos un platillo, o marca "Sin alimentos".')   
     }
     if (form.metodo.value === 'efectivo') {
       if (!(Math.round(parseFloat(form.recibido.value) * 100) >= totalAhora())) faltas.push('El efectivo recibido no cubre el total.')
