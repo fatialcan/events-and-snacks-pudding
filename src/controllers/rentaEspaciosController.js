@@ -140,25 +140,47 @@ exports.agenda = async (req, res) => {
 
   const libres = salones.filter((s) => s.estado === 'libre').length
 
-  // Eventos de esta fecha y los que siguen EN CURSO de dias anteriores (se entrego el salon y nadie
-  // lo ha recibido). El cajero solo ve salones libres, asi que esta tabla es su camino al resumen del
-  // evento: desde ahi entrega o recibe el salon (HU-32), aunque el evento ya este pagado completo.
-  const [eventosDia] = await db.query(
+  // Eventos para el modal "Eventos" (HU-32): los que siguen vigentes (apartados o en curso) y los
+  // finalizados de los ultimos 30 dias. El modal los filtra en el navegador por fecha y por texto.
+  // El cajero solo ve salones libres, asi que este modal es su camino al resumen del evento: desde
+  // ahi entrega o recibe el salon, aunque el evento ya este pagado completo.
+  const [eventosTodos] = await db.query(
     `SELECT e.id, e.status, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
             s.name AS salon, c.name AS responsable, c.phone AS telefono
        FROM events e
        JOIN spaces s    ON s.id = e.space_id
        JOIN customers c ON c.id = e.customer_id
-      WHERE e.event_date = ? OR (e.status = 'en_curso' AND e.event_date < ?)
-      ORDER BY e.event_date, s.capacity, e.id`,
-    [fecha, hoy]
+      WHERE e.status IN ('apartado', 'en_curso') OR e.event_date >= ?
+      ORDER BY e.event_date, s.capacity, e.id
+      LIMIT 500`,
+    [sumarDias(hoy, -30)]
   )
+  const eventosModal = eventosTodos.map((e) => ({
+    id: e.id,
+    salon: e.salon,
+    responsable: e.responsable,
+    telefono: e.telefono,
+    estado: ESTADOS_EVENTO[e.status].texto,
+    clase: ESTADOS_EVENTO[e.status].clase,
+    fecha: e.fecha, // AAAA-MM-DD, para filtrar
+    fechaTexto: etiquetaCorta(e.fecha),
+    sinRecibir: e.status === 'en_curso' && e.fecha < hoy // se entrego y nadie lo ha recibido: siempre se muestra
+  }))
+  const saldosLista = (await eventosConSaldo(db, hoy)).map((e) => ({
+    id: e.id, salon: e.salon, responsable: e.responsable, telefono: e.telefono,
+    fecha: e.fecha, fechaTexto: etiquetaCorta(e.fecha), limite: etiquetaCorta(e.limite),
+    total: formatoDinero.format(e.totalCent / 100),
+    pagado: formatoDinero.format(e.pagadoCent / 100),
+    saldo: formatoDinero.format(e.saldoCent / 100),
+    estado: e.estado, clase: e.clase, vencido: e.vencido
+  }))
   // Libres primero (el cajero ofrece de arriba hacia abajo); dentro de cada grupo se conserva
   // el orden por capacidad (Array.sort es estable)
   salones.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
 
-  res.render('caja-espacios', {
+    res.render('caja-espacios', {
     fecha,
+    hoy,
     fechaTexto: etiquetaLarga(fecha),
     esHoy: fecha === hoy,
     ver,
@@ -166,17 +188,11 @@ exports.agenda = async (req, res) => {
     anterior: sumarDias(fecha, -1),
     siguiente: sumarDias(fecha, 1),
     resumen: { libres, total: salones.length, brincolinesLibres: Number(brincolinesLibres) },
-    saldosPendientes: (await eventosConSaldo(db, hoy)).length,
-    eventos: eventosDia.map((e) => ({
-      id: e.id,
-      salon: e.salon,
-      responsable: e.responsable,
-      telefono: e.telefono,
-      estado: ESTADOS_EVENTO[e.status].texto,
-      clase: ESTADOS_EVENTO[e.status].clase,
-      deOtroDia: e.fecha !== fecha, // sigue en curso desde un dia anterior: falta recibir el salon
-      fecha: etiquetaCorta(e.fecha)
-    })),
+    saldosPendientes: saldosLista.length,
+    eventosModal,
+    // Cuantos eventos corresponden a la fecha que se esta viendo (mas los que faltan por recibir): numero del boton
+    eventosDelDia: eventosModal.filter((e) => e.fecha === fecha || e.sinRecibir).length,
+    saldosLista,
     salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre') : salones,
     mensajeError
   })

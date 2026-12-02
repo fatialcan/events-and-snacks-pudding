@@ -55,9 +55,15 @@
   </div>
 <% } %>
 
+<%# Aviso cuando la categoria elegida en la barra lateral no tiene brincolines %>
+<div class="card shadow-sm p-4 text-center text-muted" id="sin-categoria-resultados" hidden>
+  <i class="bi bi-balloon display-6"></i>
+  <p class="mt-2 mb-0">No hay brincolines libres en esta categoría para esta fecha.</p>
+</div>
+
 <div class="brincolin-grid">
   <% brincolines.forEach(b => { %>
-    <div class="h-100">
+    <div class="h-100 brincolin-item" data-cat="<%= b.category_id || 'sin' %>">
       <div class="brincolin-card <%= b.estado === 'libre' ? '' : 'brincolin-card--baja' %>">
 
         <div class="brincolin-card__foto">
@@ -119,6 +125,26 @@
   const formAgenda = document.getElementById('form-agenda')
   formAgenda.querySelectorAll('input, select').forEach(campo => {
     campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
+  })
+
+  // Filtro por categoria (barra lateral): solo muestra u oculta tarjetas, sin recargar la pagina
+  const botonesCat = document.querySelectorAll('#categorias [data-cat]')
+  const tarjetas = document.querySelectorAll('.brincolin-item')
+  const avisoVacio = document.getElementById('sin-categoria-resultados')
+
+  botonesCat.forEach(boton => {
+    boton.addEventListener('click', () => {
+      botonesCat.forEach(b => b.classList.remove('active'))
+      boton.classList.add('active')
+      const cat = boton.dataset.cat
+      let visibles = 0
+      tarjetas.forEach(t => {
+        const ver = cat === '0' || t.dataset.cat === cat
+        t.style.display = ver ? '' : 'none'
+        if (ver) visibles++
+      })
+      avisoVacio.hidden = visibles > 0 || tarjetas.length === 0
+    })
   })
 
   <% if (mensajeError) { %>

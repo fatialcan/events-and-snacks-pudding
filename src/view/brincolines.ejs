@@ -17,9 +17,14 @@
     </div>
   </form>
 
-  <a href="/brincolines/agregar" class="btn btn-success">
-    <i class="bi bi-plus-circle-fill"></i> Agregar brincolín
-  </a>
+  <div class="d-flex gap-2">
+    <a href="/brincolines/categorias" class="btn btn-outline-secondary">
+      <i class="bi bi-tags-fill"></i> Categorías
+    </a>
+    <a href="/brincolines/agregar" class="btn btn-success">
+      <i class="bi bi-plus-circle-fill"></i> Agregar brincolín
+    </a>
+  </div>
 </div>
 
 <% if (brincolines.length === 0) { %>
@@ -52,6 +57,10 @@
               <span class="badge text-bg-secondary">Baja</span>
             <% } %>
           </div>
+
+          <% if (b.categoria) { %>
+            <div class="mb-1"><span class="badge text-bg-light border"><i class="bi bi-tag-fill"></i> <%= b.categoria %></span></div>
+          <% } %>
 
           <div class="brincolin-card__datos">
             <div><i class="bi bi-rulers"></i> <%= b.measures %></div>

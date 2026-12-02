@@ -1,0 +1,178 @@
+<%# Categorias de brincolines (solo administrador), estilo "Departamentos" de Eleventa:
+    izquierda = buscador + lista; derecha = formulario de la categoria elegida.
+    El controlador (brincolinesController.categorias) manda: categorias (id, name, total), sel y los mensajes.
+    Guardar / eliminar usan las rutas POST de siempre; solo cambia el aspecto. %>
+<%- include('partials/head', { titulo: 'Categorías de brincolines' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Categorías de brincolines' }) %>
+
+<style>
+  .dep-titulo { color: var(--c-caramelo); font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+  .dep-lista { max-height: 420px; overflow-y: auto; border: 1px solid var(--c-borde); border-radius: .5rem; background: #fff; }
+  .dep-cabecera { font-size: .8rem; color: #6c757d; padding: .35rem .75rem; border-bottom: 1px solid var(--c-borde); background: var(--c-amarillo-suave); position: sticky; top: 0; }
+  .dep-item { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .65rem .75rem; border: 0; border-bottom: 1px solid var(--c-borde);
+              background: #fff; text-align: left; font-weight: 700; color: var(--c-tinta); }
+  .dep-item:last-child { border-bottom: 0; }
+  .dep-item:hover { background: var(--c-amarillo-suave); }
+  .dep-item.activo { background: var(--c-caramelo); color: #fff; }
+  .dep-item .bi-folder-fill { font-size: 1.5rem; color: #e8b923; }
+  .dep-item.activo .bi-folder-fill { color: #fff3c4; }
+  .dep-item__cuenta { margin-left: auto; font-weight: 400; font-size: .8rem; opacity: .75; white-space: nowrap; }
+  .dep-panel h4 { color: var(--c-caramelo); font-weight: 800; }
+</style>
+
+<div class="card p-3 p-md-4 mx-auto" style="max-width: 1000px;">
+  <h5 class="dep-titulo mb-3">Categorías de brincolines</h5>
+
+  <div class="row g-3">
+    <%# ================= IZQUIERDA: buscar + botones + lista ================= %>
+    <div class="col-md-6">
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <div class="input-group flex-grow-1" style="min-width: 160px;">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="search" id="buscador" class="form-control" placeholder="Buscar ..." autocomplete="off">
+        </div>
+        <button type="button" class="btn btn-outline-secondary" id="btn-nuevo"><i class="bi bi-plus-square"></i> Nueva categoría</button>
+        <button type="button" class="btn btn-outline-danger" id="btn-eliminar"><i class="bi bi-trash"></i> Eliminar</button>
+      </div>
+
+      <div class="dep-lista">
+        <div class="dep-cabecera">Categoría</div>
+        <% categorias.forEach(c => { %>
+          <button type="button" class="dep-item" data-id="<%= c.id %>" data-nombre="<%= c.name %>" data-total="<%= c.total %>">
+            <i class="bi bi-folder-fill"></i>
+            <span><%= c.name %></span>
+            <span class="dep-item__cuenta"><%= c.total %> brincolín<%= c.total === 1 ? '' : 'es' %></span>
+          </button>
+        <% }) %>
+        <div class="p-3 text-center text-muted small" id="sin-resultados" <%= categorias.length ? 'hidden' : '' %>>
+          <%= categorias.length ? 'Sin coincidencias.' : 'Todavía no hay categorías. Crea la primera con "Nueva categoría".' %>
+        </div>
+      </div>
+    </div>
+
+    <%# ================= DERECHA: la categoria elegida ================= %>
+    <div class="col-md-6">
+      <div class="dep-panel border-start-md ps-md-3">
+        <h4 id="panel-titulo" class="mb-3">Nueva categoría</h4>
+        <form method="POST" id="form-cat" action="/brincolines/categorias/agregar" novalidate>
+          <label for="nombre" class="form-label fw-bold small mb-1">Nombre</label>
+          <input type="text" id="nombre" name="name" class="form-control form-control-lg mb-3" maxlength="50" required autocomplete="off">
+          <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-outline-success"><i class="bi bi-check-lg"></i> Guardar categoría</button>
+            <button type="button" class="btn btn-outline-secondary" id="btn-cancelar"><i class="bi bi-x-lg"></i> Cancelar</button>
+          </div>
+        </form>
+        <p class="text-muted small mt-3 mb-0" id="panel-ayuda"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-3">
+    <a href="/brincolines" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Volver al inventario</a>
+  </div>
+</div>
+
+<%# Formulario oculto: el boton Eliminar lo envia con la categoria elegida %>
+<form method="POST" id="form-eliminar" hidden></form>
+
+<%- include('partials/layout-fin') %>
+<script>
+  const items = Array.from(document.querySelectorAll('.dep-item'))
+  const formCat = document.getElementById('form-cat')
+  const inputNombre = document.getElementById('nombre')
+  const titulo = document.getElementById('panel-titulo')
+  const ayuda = document.getElementById('panel-ayuda')
+  const formEliminar = document.getElementById('form-eliminar')
+  const buscador = document.getElementById('buscador')
+  const sinResultados = document.getElementById('sin-resultados')
+  let actual = null // categoria elegida; null = capturando una nueva
+
+  const sinAcentos = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+  function elegir(item) {
+    actual = item
+    items.forEach(i => i.classList.toggle('activo', i === item))
+    titulo.textContent = item.dataset.nombre
+    inputNombre.value = item.dataset.nombre
+    formCat.action = '/brincolines/categorias/' + item.dataset.id + '/editar'
+    const n = Number(item.dataset.total)
+    ayuda.textContent = n + ' brincolín' + (n === 1 ? '' : 'es') + ' en esta categoría.'
+  }
+
+  function nueva() {
+    actual = null
+    items.forEach(i => i.classList.remove('activo'))
+    titulo.textContent = 'Nueva categoría'
+    inputNombre.value = ''
+    formCat.action = '/brincolines/categorias/agregar'
+    ayuda.textContent = ''
+    inputNombre.focus()
+  }
+
+  items.forEach(i => i.addEventListener('click', () => elegir(i)))
+  document.getElementById('btn-nuevo').addEventListener('click', nueva)
+
+  // Cancelar: deshace lo escrito (vuelve al nombre guardado, o a la primera de la lista)
+  document.getElementById('btn-cancelar').addEventListener('click', () => {
+    if (actual) elegir(actual)
+    else if (items.length) elegir(items[0])
+    else nueva()
+  })
+
+  // Buscador: filtra la lista mientras se escribe
+  buscador.addEventListener('input', () => {
+    const q = sinAcentos(buscador.value.trim())
+    let visibles = 0
+    items.forEach(i => {
+      const ver = sinAcentos(i.dataset.nombre).includes(q)
+      i.style.display = ver ? '' : 'none'
+      if (ver) visibles++
+    })
+    sinResultados.hidden = visibles > 0
+    sinResultados.textContent = items.length ? 'Sin coincidencias.' : sinResultados.textContent
+  })
+
+  // Guardar: avisa si el nombre esta vacio (el servidor tambien lo valida)
+  formCat.addEventListener('submit', e => {
+    if (!inputNombre.value.trim()) {
+      e.preventDefault()
+      Swal.fire({ icon: 'info', title: 'Escribe el nombre de la categoría' })
+    }
+  })
+
+  // Eliminar: pide confirmacion y avisa cuantos brincolines quedaran sin categoria
+  document.getElementById('btn-eliminar').addEventListener('click', () => {
+    if (!actual) {
+      Swal.fire({ icon: 'info', title: 'Elige una categoría de la lista' })
+      return
+    }
+    const total = Number(actual.dataset.total)
+    Swal.fire({
+      icon: 'warning',
+      title: '¿Eliminar "' + actual.dataset.nombre + '"?',
+      text: total > 0 ? total + ' brincolín(es) quedarán sin categoría.' : 'No tiene brincolines asignados.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    }).then(r => {
+      if (!r.isConfirmed) return
+      formEliminar.action = '/brincolines/categorias/' + actual.dataset.id + '/eliminar'
+      formEliminar.submit()
+    })
+  })
+
+  // Al entrar: se elige la categoria que se acaba de guardar, o la primera (como Eleventa)
+  const selInicial = <%- JSON.stringify(sel) %>
+  const inicial = items.find(i => Number(i.dataset.id) === selInicial) || items[0]
+  if (inicial) elegir(inicial)
+  else nueva()
+
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/brincolines/categorias')
+</script>
+</body>
+</html>

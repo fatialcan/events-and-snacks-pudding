@@ -68,6 +68,11 @@ router.post('/brincolines/editar/:id', soloAdmin, subirFotoBrincolin, brincoline
 router.post('/brincolines/:id/desactivar', soloAdmin, brincolinesController.desactivar)
 router.post('/brincolines/:id/activar', soloAdmin, brincolinesController.activar)
 
+router.get('/brincolines/categorias', soloAdmin, brincolinesController.categorias)
+router.post('/brincolines/categorias/agregar', soloAdmin, brincolinesController.agregarCategoria)
+router.post('/brincolines/categorias/:id/editar', soloAdmin, brincolinesController.editarCategoria)
+router.post('/brincolines/categorias/:id/eliminar', soloAdmin, brincolinesController.eliminarCategoria)
+
 // Salones (HU-25): solo administrador
 router.get('/espacios', soloAdmin, espaciosController.listar)
 router.get('/espacios/agregar', soloAdmin, espaciosController.mostrarAgregar)

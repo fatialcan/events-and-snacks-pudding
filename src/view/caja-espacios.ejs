@@ -1,6 +1,7 @@
 <%# Disponibilidad de salones por fecha (HU-26), pantalla del cajero.
     El controlador (rentaEspaciosController.agenda) manda: fecha, fechaTexto, esHoy, ver,
-    puedeVerTodos, anterior, siguiente, resumen, saldosPendientes y salones (cada uno con su estado en ESA fecha). %>
+    puedeVerTodos, anterior, siguiente, resumen, salones (cada uno con su estado en ESA fecha) y, para los dos
+    modales: eventosModal (+ eventosDelDia, el numero del boton) y saldosLista (con saldosPendientes, el numero del boton). %>
 <%- include('partials/head', { titulo: 'Salón de eventos' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Salón de eventos' }) %>
 
@@ -35,10 +36,17 @@
       <% } %>
     </form>
 
-    <a href="/caja/espacios/saldos" class="btn btn-outline-primary ms-auto">
-      <i class="bi bi-cash-coin"></i> Saldos pendientes
-      <% if (saldosPendientes > 0) { %><span class="badge text-bg-danger ms-1"><%= saldosPendientes %></span><% } %>
-    </a>
+    <%# Eventos y saldos pendientes: cada boton abre su modal con buscador y filtro por fecha %>
+    <div class="d-flex flex-wrap gap-2 ms-auto">
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-eventos">
+        <i class="bi bi-calendar-event"></i> Eventos
+        <% if (eventosDelDia > 0) { %><span class="badge text-bg-secondary ms-1"><%= eventosDelDia %></span><% } %>
+      </button>
+      <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-saldos">
+        <i class="bi bi-cash-coin"></i> Saldos pendientes
+        <% if (saldosPendientes > 0) { %><span class="badge text-bg-danger ms-1"><%= saldosPendientes %></span><% } %>
+      </button>
+    </div>
 
     <div class="text-end">
       <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
@@ -110,48 +118,174 @@
   <% }) %>
 </div>
 
-<%# ---------- EVENTOS DE ESTA FECHA (HU-32): camino al resumen para entregar y recibir el salón ---------- %>
-<div class="card shadow-sm mt-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-bottom">
-    <h6 class="mb-0"><i class="bi bi-calendar-event"></i> Eventos de esta fecha
-      <span class="badge text-bg-secondary ms-1"><%= eventos.length %></span></h6>
-    <small class="text-muted">Desde aquí entregas y recibes el salón</small>
-  </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr><th>Evento</th><th>Salón</th><th>Responsable</th><th>Estado</th><th class="text-center">Acción</th></tr>
-      </thead>
-      <tbody>
-        <% if (eventos.length === 0) { %>
-          <tr><td colspan="5" class="text-center text-muted py-4">No hay eventos para esta fecha</td></tr>
-        <% } %>
-        <% eventos.forEach(e => { %>
-          <tr>
-            <td class="fw-bold text-nowrap">#<%= String(e.id).padStart(6, '0') %></td>
-            <td><%= e.salon %></td>
-            <td><div class="fw-semibold"><%= e.responsable %></div><div class="small text-muted"><%= e.telefono %></div></td>
-            <td class="text-nowrap">
-              <span class="badge text-bg-<%= e.clase %>"><%= e.estado %></span>
-              <% if (e.deOtroDia) { %><span class="badge text-bg-warning">Sin recibir · <%= e.fecha %></span><% } %>
-            </td>
-            <td class="text-center text-nowrap">
-              <a href="/caja/espacios/eventos/<%= e.id %>" class="btn btn-sm btn-primary"><i class="bi bi-eye"></i> Ver</a>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+<%- include('partials/layout-fin') %>
+
+<%# ---------- MODAL: EVENTOS (HU-32): camino al resumen para entregar y recibir el salon ----------
+     Se filtra en el navegador: por texto y por fecha del evento. Por defecto muestra la fecha que se esta viendo.
+     Los eventos que siguen EN CURSO de dias anteriores (falta recibir el salon) se muestran siempre. %>
+<div class="modal fade" id="modal-eventos" tabindex="-1" aria-labelledby="titulo-modal-eventos" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="titulo-modal-eventos"><i class="bi bi-calendar-event"></i> Eventos</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3 filtro-modal" data-filtro="eventos" data-fecha-inicial="<%= fecha %>">
+          <div class="input-group" style="max-width: 320px;">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control f-texto" placeholder="Buscar folio, salón o responsable…">
+          </div>
+          <div>
+            <label class="form-label small mb-0">Fecha del evento</label>
+            <input type="date" class="form-control f-fecha">
+          </div>
+          <button type="button" class="btn btn-outline-secondary f-hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary f-todas">Todas las fechas</button>
+          <small class="text-muted ms-auto f-resumen"></small>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr><th>Evento</th><th>Fecha</th><th>Salón</th><th>Responsable</th><th>Estado</th><th class="text-center">Acción</th></tr>
+            </thead>
+            <tbody>
+              <% eventosModal.forEach(e => { %>
+                <tr class="f-fila" data-fecha="<%= e.fecha %>" data-siempre="<%= e.sinRecibir ? '1' : '0' %>"
+                    data-buscar="<%= ('#' + String(e.id).padStart(6, '0') + ' ' + e.id + ' ' + e.salon + ' ' + e.responsable).toLowerCase() %>">
+                  <td class="fw-bold text-nowrap">#<%= String(e.id).padStart(6, '0') %></td>
+                  <td class="text-nowrap"><%= e.fechaTexto %></td>
+                  <td><%= e.salon %></td>
+                  <td><div class="fw-semibold"><%= e.responsable %></div><div class="small text-muted"><%= e.telefono %></div></td>
+                  <td class="text-nowrap">
+                    <span class="badge text-bg-<%= e.clase %>"><%= e.estado %></span>
+                    <% if (e.sinRecibir) { %><span class="badge text-bg-warning">Sin recibir</span><% } %>
+                  </td>
+                  <td class="text-center text-nowrap">
+                    <a href="/caja/espacios/eventos/<%= e.id %>" class="btn btn-sm btn-primary"><i class="bi bi-eye"></i> Ver</a>
+                  </td>
+                </tr>
+              <% }) %>
+              <tr class="f-vacio d-none"><td colspan="6" class="text-center text-muted py-4">No hay eventos con ese filtro</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <small class="text-muted me-auto">Desde aquí entregas y recibes el salón.</small>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
   </div>
 </div>
 
-<%- include('partials/layout-fin') %>
+<%# ---------- MODAL: SALDOS PENDIENTES (HU-30) ---------- %>
+<div class="modal fade" id="modal-saldos" tabindex="-1" aria-labelledby="titulo-modal-saldos" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="titulo-modal-saldos"><i class="bi bi-cash-coin"></i> Saldos pendientes de eventos</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3 filtro-modal" data-filtro="saldos" data-fecha-inicial="">
+          <div class="input-group" style="max-width: 320px;">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control f-texto" placeholder="Buscar folio, salón o responsable…">
+          </div>
+          <div>
+            <label class="form-label small mb-0">Fecha del evento</label>
+            <input type="date" class="form-control f-fecha">
+          </div>
+          <button type="button" class="btn btn-outline-secondary f-hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary f-todas">Todas las fechas</button>
+          <small class="text-muted ms-auto f-resumen"></small>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Evento</th><th>Salón</th><th>Responsable</th><th>Fecha del evento</th>
+                <th class="text-end">Total</th><th class="text-end">Pagado</th><th class="text-end">Saldo</th>
+                <th>Fecha límite</th><th>Estado</th><th class="text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% saldosLista.forEach(e => { %>
+                <tr class="f-fila" data-fecha="<%= e.fecha %>" data-siempre="0"
+                    data-buscar="<%= ('#' + String(e.id).padStart(6, '0') + ' ' + e.id + ' ' + e.salon + ' ' + e.responsable).toLowerCase() %>">
+                  <td class="fw-bold text-nowrap">#<%= String(e.id).padStart(6, '0') %></td>
+                  <td><%= e.salon %></td>
+                  <td><div class="fw-semibold"><%= e.responsable %></div><div class="small text-muted"><%= e.telefono %></div></td>
+                  <td class="text-nowrap"><%= e.fechaTexto %></td>
+                  <td class="text-end text-nowrap"><%= e.total %></td>
+                  <td class="text-end text-nowrap"><%= e.pagado %></td>
+                  <td class="text-end fw-bold text-nowrap"><%= e.saldo %></td>
+                  <td class="text-nowrap"><%= e.limite %></td>
+                  <td class="text-nowrap"><span class="badge text-bg-<%= e.clase %>"><%= e.estado %></span></td>
+                  <td class="text-center text-nowrap">
+                    <a href="/caja/espacios/eventos/<%= e.id %>" class="btn btn-sm <%= e.vencido ? 'btn-outline-secondary' : 'btn-primary' %>">
+                      <% if (e.vencido) { %><i class="bi bi-eye"></i> Ver<% } else { %><i class="bi bi-cash-coin"></i> Pagar saldo<% } %>
+                    </a>
+                  </td>
+                </tr>
+              <% }) %>
+              <tr class="f-vacio d-none"><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-check2-circle"></i> No hay saldos pendientes con ese filtro</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <small class="text-muted me-auto">El saldo se paga a más tardar 1 día antes del evento.</small>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="/js/visor-foto.js"></script>
 <script>
   // Cambiar la fecha o el filtro recarga la disponibilidad sin pulsar un boton
   const formAgenda = document.getElementById('form-agenda')
   formAgenda.querySelectorAll('input, select').forEach(campo => {
     campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
+  })
+
+  // Filtros de los modales Eventos y Saldos pendientes: por texto y por fecha del evento, en el navegador.
+  // Con fecha elegida se muestran los eventos de ese dia (y los marcados "siempre", que faltan por recibir).
+  const HOY = <%- JSON.stringify(hoy) %>
+  document.querySelectorAll('.filtro-modal').forEach(barra => {
+    const modal = barra.closest('.modal')
+    const filas = Array.from(modal.querySelectorAll('.f-fila'))
+    const texto = barra.querySelector('.f-texto')
+    const fecha = barra.querySelector('.f-fecha')
+    const vacio = modal.querySelector('.f-vacio')
+    const resumen = barra.querySelector('.f-resumen')
+
+    function aplicar() {
+      const t = texto.value.trim().toLowerCase()
+      let visibles = 0
+      filas.forEach(f => {
+        const coincideTexto = !t || f.dataset.buscar.includes(t)
+        const coincideFecha = !fecha.value || f.dataset.fecha === fecha.value || f.dataset.siempre === '1'
+        const ver = coincideTexto && coincideFecha
+        f.classList.toggle('d-none', !ver)
+        if (ver) visibles++
+      })
+      vacio.classList.toggle('d-none', visibles > 0)
+      resumen.textContent = visibles + ' de ' + filas.length
+    }
+
+    texto.addEventListener('input', aplicar)
+    fecha.addEventListener('change', aplicar)
+    barra.querySelector('.f-hoy').addEventListener('click', () => { fecha.value = HOY; aplicar() })
+    barra.querySelector('.f-todas').addEventListener('click', () => { fecha.value = ''; aplicar() })
+
+    // Al abrir el modal, la fecha inicial es la que se esta viendo en la disponibilidad (Eventos) o ninguna (Saldos)
+    modal.addEventListener('show.bs.modal', () => { fecha.value = barra.dataset.fechaInicial; texto.value = ''; aplicar() })
+    aplicar()
   })
 
   <% if (mensajeError) { %>

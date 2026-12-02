@@ -58,7 +58,7 @@ exports.agenda = async (req, res) => {
   const ver = !esCajero && req.query.ver === 'todos' ? 'todos' : 'libres'
 
   const [filas] = await db.query(
-    `SELECT b.id, b.name, b.measures, b.motors, b.install_requirements, b.price, b.image, b.status,
+    `SELECT b.id, b.name, b.measures, b.motors, b.install_requirements, b.price, b.image, b.status, b.category_id,
             bk.id AS reserva, bk.rental_id, bk.event_id,
             ${SQL_FUERA} AS fuera,
             ${SQL_VIENE_DE_OTRA} AS viene_de_otra,
@@ -110,6 +110,7 @@ exports.agenda = async (req, res) => {
       install_requirements: b.install_requirements,
       price: b.price,
       image: b.image,
+      category_id: b.category_id,
       estado,
       detalle,
       rentaId: b.rental_id || null // para el boton "Ver contrato" de los ocupados por una renta
@@ -120,6 +121,17 @@ exports.agenda = async (req, res) => {
   // Libres primero (el cajero ofrece de arriba hacia abajo); dentro de cada grupo, por nombre
   brincolines.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
 
+  const visibles = ver === 'libres' ? brincolines.filter((b) => b.estado === 'libre') : brincolines
+
+  // Categorias para la barra lateral, con cuantos brincolines visibles tiene cada una
+  const [cats] = await db.query('SELECT id, name FROM bouncer_categories ORDER BY name')
+  const categoriasBrincolin = cats.map((c) => ({
+    id: c.id,
+    nombre: c.name,
+    cuenta: visibles.filter((b) => b.category_id === c.id).length
+  }))
+  const sinCategoria = visibles.filter((b) => !b.category_id).length
+
   res.render('caja-brincolines', {
     fecha,
     fechaTexto: etiquetaLarga(fecha),
@@ -129,7 +141,10 @@ exports.agenda = async (req, res) => {
     anterior: sumarDias(fecha, -1),
     siguiente: sumarDias(fecha, 1),
     resumen: { libres, total: brincolines.length },
-    brincolines: ver === 'libres' ? brincolines.filter((b) => b.estado === 'libre') : brincolines,
+    brincolines: visibles,
+    categoriasBrincolin,
+    sinCategoria,
+    totalVisibles: visibles.length,
     mensajeError
   })
 }

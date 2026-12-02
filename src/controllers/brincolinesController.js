@@ -10,12 +10,18 @@ const MENSAJES_OK = {
   creado: 'Brincolín registrado correctamente',
   actualizado: 'Cambios guardados',
   desactivado: 'Brincolín dado de baja',
-  activado: 'Brincolín activado'
+  activado: 'Brincolín activado',
+  catCreada: 'Categoría creada',
+  catActualizada: 'Categoría actualizada',
+  catEliminada: 'Categoría eliminada. Sus brincolines quedaron sin categoría.'
 }
 const MENSAJES_ERROR = {
   noExiste: 'El brincolín no existe',
   ocupado: 'No se puede dar de baja: el brincolín está rentado, en verificación o en limpieza.',
-  conRentas: 'No se puede dar de baja: tiene rentas o eventos agendados de hoy en adelante.'
+  conRentas: 'No se puede dar de baja: tiene rentas o eventos agendados de hoy en adelante.',
+  catNombre: 'El nombre de la categoría es obligatorio (máximo 50 caracteres).',
+  catRepetida: 'Ya existe una categoría con ese nombre.',
+  catNoExiste: 'La categoría no existe.'
 }
 
 // Estado FISICO del brincolin (bouncers.status). Las fechas ocupadas viven en bouncer_bookings.
@@ -66,7 +72,8 @@ function leerFormulario(body) {
     ...leerMedidas(body),
     motors: String(body.motors || '').trim(),
     install_requirements: String(body.install_requirements || '').trim(),
-    price: String(body.price || '').trim()
+    price: String(body.price || '').trim(),
+    category_id: String(body.category_id || '').trim()
   }
 }
 
@@ -90,6 +97,11 @@ async function validar(datos, idActual, errorFoto) {
   const precio = leerPrecio(datos.price)
   if (precio === null) errores.push('El precio por día debe ser un número mayor a 0, hasta 99999.99 y con máximo 2 decimales')
 
+  if (datos.category_id) {
+    const [cat] = await db.query('SELECT id FROM bouncer_categories WHERE id = ?', [Number(datos.category_id)])
+    if (cat.length === 0) errores.push('La categoría elegida no existe')
+  }
+
   if (errorFoto) errores.push(errorFoto)
 
   // Dos brincolines con el mismo nombre se confundirian en la agenda
@@ -104,6 +116,12 @@ async function validar(datos, idActual, errorFoto) {
 // Si el formulario trae errores, la foto que se alcanzo a subir ya no sirve: se borra del disco
 const descartarFotoSubida = (req) => { if (req.file) borrarFoto(req.file.filename) }
 
+// Categorias para el selector del formulario
+const listaCategorias = async () => {
+  const [rows] = await db.query('SELECT id, name FROM bouncer_categories ORDER BY name')
+  return rows
+}
+
 
 // ======================= INVENTARIO (HU-19) =======================
 
@@ -112,14 +130,16 @@ exports.listar = async (req, res) => {
   const filtroEstado = ['activos', 'inactivos'].includes(req.query.estado) ? req.query.estado : 'todos'
 
   let where = ''
-  if (filtroEstado === 'activos') where = 'WHERE active = 1'
-  if (filtroEstado === 'inactivos') where = 'WHERE active = 0'
+  if (filtroEstado === 'activos') where = 'WHERE b.active = 1'
+  if (filtroEstado === 'inactivos') where = 'WHERE b.active = 0'
 
   const [brincolines] = await db.query(
-    `SELECT id, name, measures, motors, install_requirements, price, image, status, active
-       FROM bouncers
+    `SELECT b.id, b.name, b.measures, b.motors, b.install_requirements, b.price, b.image, b.status, b.active,
+            c.name AS categoria
+       FROM bouncers b
+       LEFT JOIN bouncer_categories c ON c.id = b.category_id
        ${where}
-      ORDER BY active DESC, name`
+      ORDER BY b.active DESC, b.name`
   )
 
   res.render('brincolines', {
@@ -131,10 +151,11 @@ exports.listar = async (req, res) => {
   })
 }
 
-exports.mostrarAgregar = (req, res) => {
+exports.mostrarAgregar = async (req, res) => {
   res.render('brincolin-form', {
     modo: 'agregar',
-    brincolin: { name: '', ancho: '', largo: '', alto: '', measures: '', motors: '', install_requirements: '', price: '', image: null },
+    brincolin: { name: '', ancho: '', largo: '', alto: '', measures: '', motors: '', install_requirements: '', price: '', image: null, category_id: '' },
+    categorias: await listaCategorias(),
     errores: []
   })
 }
@@ -147,22 +168,23 @@ exports.agregar = async (req, res) => {
   if (errores.length > 0) {
     descartarFotoSubida(req)
     return res.status(400).render('brincolin-form', {
-      modo: 'agregar', brincolin: { ...datos, image: null }, errores
+      modo: 'agregar', brincolin: { ...datos, image: null }, categorias: await listaCategorias(), errores
     })
   }
 
   // status y active no se capturan: nace 'disponible' y activo (valores por defecto de la tabla)
   await db.query(
-    `INSERT INTO bouncers (name, measures, motors, install_requirements, price, image)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [datos.name, datos.measures, motores, datos.install_requirements, precio, req.file ? req.file.filename : null]
+    `INSERT INTO bouncers (name, measures, motors, install_requirements, price, image, category_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [datos.name, datos.measures, motores, datos.install_requirements, precio,
+     req.file ? req.file.filename : null, datos.category_id ? Number(datos.category_id) : null]
   )
   res.redirect('/brincolines?ok=creado')
 }
 
 exports.mostrarEditar = async (req, res) => {
   const [rows] = await db.query(
-    'SELECT id, name, measures, motors, install_requirements, price, image FROM bouncers WHERE id = ?',
+    'SELECT id, name, measures, motors, install_requirements, price, image, category_id FROM bouncers WHERE id = ?',
     [Number(req.params.id)]
   )
   if (rows.length === 0) return res.redirect('/brincolines?error=noExiste')
@@ -170,7 +192,8 @@ exports.mostrarEditar = async (req, res) => {
   const b = rows[0]
   res.render('brincolin-form', {
     modo: 'editar',
-    brincolin: { ...b, ...separarMedidas(b.measures), motors: String(b.motors), price: Number(b.price).toFixed(2) },
+    brincolin: { ...b, ...separarMedidas(b.measures), motors: String(b.motors), price: Number(b.price).toFixed(2), category_id: b.category_id || '' },
+    categorias: await listaCategorias(),
     errores: []
   })
 }
@@ -191,7 +214,7 @@ exports.actualizar = async (req, res) => {
   if (errores.length > 0) {
     descartarFotoSubida(req)
     return res.status(400).render('brincolin-form', {
-      modo: 'editar', brincolin: { ...datos, id, image: fotoActual }, errores
+      modo: 'editar', brincolin: { ...datos, id, image: fotoActual }, categorias: await listaCategorias(), errores
     })
   }
 
@@ -204,9 +227,10 @@ exports.actualizar = async (req, res) => {
   // Cambiar el precio NO altera rentas pasadas: bouncer_rentals guarda el precio al rentar
   await db.query(
     `UPDATE bouncers
-        SET name = ?, measures = ?, motors = ?, install_requirements = ?, price = ?, image = ?
+        SET name = ?, measures = ?, motors = ?, install_requirements = ?, price = ?, image = ?, category_id = ?
       WHERE id = ?`,
-    [datos.name, datos.measures, motores, datos.install_requirements, precio, foto, id]
+    [datos.name, datos.measures, motores, datos.install_requirements, precio, foto,
+     datos.category_id ? Number(datos.category_id) : null, id]
   )
 
   // Hasta que el UPDATE salio bien se borra del disco la foto vieja (si ya no se usa)
@@ -268,4 +292,62 @@ exports.activar = async (req, res) => {
   const [result] = await db.query('UPDATE bouncers SET active = 1 WHERE id = ?', [Number(req.params.id)])
   if (result.affectedRows === 0) return res.redirect('/brincolines?error=noExiste')
   res.redirect('/brincolines?ok=activado')
+}
+
+
+// ======================= CATEGORIAS DE BRINCOLINES =======================
+
+// GET /brincolines/categorias
+exports.categorias = async (req, res) => {
+  const [categorias] = await db.query(
+    `SELECT c.id, c.name, COUNT(b.id) AS total
+       FROM bouncer_categories c
+       LEFT JOIN bouncers b ON b.category_id = c.id
+      GROUP BY c.id, c.name
+      ORDER BY c.name`
+  )
+  res.render('brincolin-categorias', {
+    categorias,
+    sel: Number(req.query.sel) || 0, // categoria que se vuelve a seleccionar despues de guardar
+    mensajeOk: MENSAJES_OK[req.query.ok] || '',
+    mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+const leerNombreCategoria = (v) => String(v || '').trim().replace(/\s+/g, ' ')
+
+// POST /brincolines/categorias/agregar
+exports.agregarCategoria = async (req, res) => {
+  const nombre = leerNombreCategoria(req.body.name)
+  if (!nombre || nombre.length > 50) return res.redirect('/brincolines/categorias?error=catNombre')
+  let nuevoId
+  try {
+    const [r] = await db.query('INSERT INTO bouncer_categories (name) VALUES (?)', [nombre])
+    nuevoId = r.insertId
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.redirect('/brincolines/categorias?error=catRepetida')
+    throw e
+  }
+  res.redirect('/brincolines/categorias?ok=catCreada&sel=' + nuevoId)
+}
+
+// POST /brincolines/categorias/:id/editar
+exports.editarCategoria = async (req, res) => {
+  const nombre = leerNombreCategoria(req.body.name)
+  if (!nombre || nombre.length > 50) return res.redirect('/brincolines/categorias?error=catNombre')
+  try {
+    const [r] = await db.query('UPDATE bouncer_categories SET name = ? WHERE id = ?', [nombre, Number(req.params.id)])
+    if (r.affectedRows === 0) return res.redirect('/brincolines/categorias?error=catNoExiste')
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.redirect('/brincolines/categorias?error=catRepetida')
+    throw e
+  }
+  res.redirect('/brincolines/categorias?ok=catActualizada&sel=' + Number(req.params.id))
+}
+
+// POST /brincolines/categorias/:id/eliminar  (los brincolines quedan sin categoria: ON DELETE SET NULL)
+exports.eliminarCategoria = async (req, res) => {
+  const [r] = await db.query('DELETE FROM bouncer_categories WHERE id = ?', [Number(req.params.id)])
+  if (r.affectedRows === 0) return res.redirect('/brincolines/categorias?error=catNoExiste')
+  res.redirect('/brincolines/categorias?ok=catEliminada')
 }

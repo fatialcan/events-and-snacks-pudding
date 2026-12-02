@@ -193,6 +193,15 @@ CREATE TABLE event_damages (
   CONSTRAINT chk_event_damages_cost CHECK (cost >= 0)
 );
 
+CREATE TABLE bouncer_categories (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(50) NOT NULL UNIQUE,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO bouncer_categories (name) VALUES
+  ('Niños'), ('Niñas'), ('Acuáticos'), ('Pequeños'), ('Grandes');
+
 -- Inventario de brincolines                               
 -- status = estado FISICO; las fechas ocupadas viven en bouncer_bookings
 CREATE TABLE bouncers (
@@ -203,6 +212,7 @@ CREATE TABLE bouncers (
   install_requirements  VARCHAR(255) NOT NULL,
   price                 DECIMAL(10,2) NOT NULL,       -- precio por dia
   image                 VARCHAR(255) NULL,            -- nombre del archivo de la foto
+  category_id           INT UNSIGNED NULL,            -- categoria (opcional); NULL = sin categoria
   status                ENUM('disponible','rentado','en_verificacion','en_limpieza','danado')
                         NOT NULL DEFAULT 'disponible',
   active                TINYINT(1) NOT NULL DEFAULT 1, -- 0 = dado de baja
@@ -213,7 +223,8 @@ CREATE TABLE bouncers (
   created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT chk_bouncers_price CHECK (price >= 0),
-  CONSTRAINT fk_bouncers_repair_by FOREIGN KEY (repair_notified_by) REFERENCES users(id)
+  CONSTRAINT fk_bouncers_repair_by FOREIGN KEY (repair_notified_by) REFERENCES users(id),
+  CONSTRAINT fk_bouncers_categoria FOREIGN KEY (category_id) REFERENCES bouncer_categories(id) ON DELETE SET NULL
 );
 
 -- Renta de brincolin a domicilio. El brincolin y la fecha estan en bouncer_bookings

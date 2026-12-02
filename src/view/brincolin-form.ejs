@@ -58,6 +58,15 @@
         <input type="number" name="motors" class="form-control" min="1" max="10" step="1" required
                value="<%= brincolin.motors %>">
       </div>
+      <div class="col-md-8">
+        <label class="form-label">Categoría <span class="text-muted small">(opcional)</span></label>
+        <select name="category_id" class="form-select">
+          <option value="">Sin categoría</option>
+          <% categorias.forEach(c => { %>
+            <option value="<%= c.id %>" <%= String(brincolin.category_id) === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+      </div>
       <div class="col-12">
         <label class="form-label">Requisitos de instalación</label>
         <input type="text" name="install_requirements" class="form-control" maxlength="255" required
