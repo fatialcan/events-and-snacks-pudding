@@ -36,6 +36,17 @@
       <% } %>
     </form>
 
+    <%# Buscador por nombre: filtra las tarjetas en el navegador. Va FUERA del formulario de fecha para no recargar la pagina %>
+    <% if (salones.length > 0) { %>
+      <div style="min-width: 220px;">
+        <label for="buscar-salon" class="form-label small mb-1">Buscar salón</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="search" id="buscar-salon" class="form-control" placeholder="Nombre del salón ..." autocomplete="off">
+        </div>
+      </div>
+    <% } %>
+
     <%# Eventos y saldos pendientes: cada boton abre su modal con buscador y filtro por fecha %>
     <div class="d-flex flex-wrap gap-2 ms-auto">
       <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-eventos">
@@ -48,10 +59,15 @@
       </button>
     </div>
 
-    <div class="text-end">
-      <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
-      <small class="text-muted d-block"><%= resumen.libres %> libre(s) de <%= resumen.total %> salón(es)</small>
-      <small class="text-muted"><i class="bi bi-balloon-fill"></i> <%= resumen.brincolinesLibres %> brincolín(es) libre(s) ese día</small>
+  </div>
+
+  <%# Segunda fila: la fecha completa a la izquierda y los contadores a la derecha %>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top mt-3 pt-2">
+    <div class="fw-semibold"><%= fechaTexto.charAt(0).toUpperCase() + fechaTexto.slice(1) %></div>
+    <div class="small text-muted">
+      <%= resumen.libres %> libre(s) de <%= resumen.total %> salón(es)
+      <span class="mx-1">·</span>
+      <i class="bi bi-balloon-fill"></i> <%= resumen.brincolinesLibres %> brincolín(es) libre(s) ese día
     </div>
   </div>
 </div>
@@ -69,10 +85,15 @@
   </div>
 <% } %>
 
+<div class="card shadow-sm p-4 text-center text-muted" id="sin-coincidencias-salon" hidden>
+  <i class="bi bi-search display-6"></i>
+  <p class="mt-2 mb-0">Ningún salón coincide con tu búsqueda.</p>
+</div>
+
 <div class="brincolin-grid">
   <% salones.forEach(s => { %>
-    <div>
-      <div class="brincolin-card <%= s.estado === 'libre' ? '' : 'brincolin-card--baja' %>">
+    <div class="salon-item" data-nombre="<%= s.name.toLowerCase() %>">
+      <div class="brincolin-card <%= (s.estado === 'libre' || s.estado === 'sin_brincolines') ? '' : 'brincolin-card--baja' %>">
 
         <div class="brincolin-card__foto">
           <% if (s.image) { %>
@@ -86,6 +107,8 @@
             <span class="brincolin-card__insignia badge text-bg-danger">Ocupado</span>
           <% } else if (s.estado === 'pasada') { %>
             <span class="brincolin-card__insignia badge text-bg-secondary">Fecha pasada</span>
+          <% } else if (s.estado === 'sin_brincolines') { %>
+            <span class="brincolin-card__insignia badge text-bg-warning">Sin brincolines</span>
           <% } else { %>
             <span class="brincolin-card__insignia badge text-bg-warning">No disponible</span>
           <% } %>
@@ -97,7 +120,10 @@
             $<%= Number(s.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> MXN <small>/ evento</small>
           </div>
 
-          <% if (s.detalle && s.estado !== 'pasada') { %>
+          <% if (s.estado === 'sin_brincolines') { %>
+            <%# Mismo aviso discreto de brincolines: el salon no se puede apartar con brincolines ese dia %>
+            <div class="brincolin-card__aviso"><i class="bi bi-exclamation-triangle-fill"></i> <%= s.detalle %></div>
+          <% } else if (s.detalle && s.estado !== 'pasada') { %>
             <div class="small fw-semibold mb-2"><%= s.detalle %></div>
           <% } %>
 
@@ -252,6 +278,24 @@
   formAgenda.querySelectorAll('input, select').forEach(campo => {
     campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
   })
+
+  // Buscador de salones por nombre (sin distinguir mayusculas ni acentos): oculta o muestra tarjetas
+  const buscarSalon = document.getElementById('buscar-salon')
+  if (buscarSalon) {
+    const tarjetasSalon = Array.from(document.querySelectorAll('.salon-item'))
+    const avisoSalon = document.getElementById('sin-coincidencias-salon')
+    const limpiar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+    buscarSalon.addEventListener('input', () => {
+      const q = limpiar(buscarSalon.value)
+      let visibles = 0
+      tarjetasSalon.forEach(t => {
+        const ver = !q || limpiar(t.dataset.nombre).includes(q)
+        t.style.display = ver ? '' : 'none'
+        if (ver) visibles++
+      })
+      avisoSalon.hidden = visibles > 0
+    })
+  }
 
   // Filtros de los modales Eventos y Saldos pendientes: por texto y por fecha del evento, en el navegador.
   // Con fecha elegida se muestran los eventos de ese dia (y los marcados "siempre", que faltan por recibir).

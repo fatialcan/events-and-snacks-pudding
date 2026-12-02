@@ -193,6 +193,8 @@ CREATE TABLE event_damages (
   CONSTRAINT chk_event_damages_cost CHECK (cost >= 0)
 );
 
+-- categorias de brincolines (ninos, ninas, acuaticos...), las administra el administrador.
+-- Cada brincolin tiene UNA categoria (opcional). Si se elimina la categoria, sus brincolines quedan sin categoria.
 CREATE TABLE bouncer_categories (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name        VARCHAR(50) NOT NULL UNIQUE,
@@ -225,6 +227,16 @@ CREATE TABLE bouncers (
   CONSTRAINT chk_bouncers_price CHECK (price >= 0),
   CONSTRAINT fk_bouncers_repair_by FOREIGN KEY (repair_notified_by) REFERENCES users(id),
   CONSTRAINT fk_bouncers_categoria FOREIGN KEY (category_id) REFERENCES bouncer_categories(id) ON DELETE SET NULL
+);
+
+-- brincolines que cada salon puede ofrecer (relacion N:M salon-brincolin).
+-- Un salon SIN filas aqui acepta todos los brincolines libres (como antes). Lo configura el administrador en Editar salon.
+CREATE TABLE space_bouncers (
+  space_id    TINYINT UNSIGNED NOT NULL,
+  bouncer_id  INT UNSIGNED NOT NULL,
+  PRIMARY KEY (space_id, bouncer_id),
+  CONSTRAINT fk_sb_space   FOREIGN KEY (space_id)   REFERENCES spaces(id)   ON DELETE CASCADE,
+  CONSTRAINT fk_sb_bouncer FOREIGN KEY (bouncer_id) REFERENCES bouncers(id) ON DELETE CASCADE
 );
 
 -- Renta de brincolin a domicilio. El brincolin y la fecha estan en bouncer_bookings

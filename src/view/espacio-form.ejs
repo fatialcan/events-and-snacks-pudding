@@ -61,6 +61,34 @@
       </div>
     </div>
 
+    <%# ===== Brincolines que ofrece este salon ===== %>
+    <div id="bloque-permitidos">
+    <h6 class="mt-4"><i class="bi bi-balloon-heart"></i> Brincolines que se pueden elegir</h6>
+    <p class="text-muted small mb-2">
+      Marca los brincolines que caben en este salón y que el cajero puede elegir. Debes marcar al menos
+      tantos como incluye el salón. Si el salón no incluye brincolines (0), no marques ninguno.
+    </p>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="marcar-todos">Marcar todos</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="marcar-ninguno">Quitar todos</button>
+      <span class="ms-auto small text-muted" id="cuenta-permitidos"></span>
+    </div>
+    <div class="list-group mb-4" style="max-height: 260px; overflow-y: auto;">
+      <% brincolines.forEach(b => { %>
+        <label class="list-group-item d-flex align-items-center gap-2">
+          <input class="form-check-input mt-0 check-permitido" type="checkbox" name="permitidos" value="<%= b.id %>"
+                 <%= salon.permitidos.includes(b.id) ? 'checked' : '' %>>
+          <span class="fw-semibold"><%= b.name %></span>
+          <small class="text-muted"><%= b.measures %></small>
+          <% if (b.categoria) { %><span class="badge text-bg-light border ms-auto"><%= b.categoria %></span><% } %>
+        </label>
+      <% }) %>
+      <% if (brincolines.length === 0) { %>
+        <div class="list-group-item text-muted">No hay brincolines activos todavía.</div>
+      <% } %>
+    </div>
+    </div>
+
     <%# ===== Foto (opcional) ===== %>
     <h6 class="mt-4"><i class="bi bi-image"></i> Foto <span class="text-muted small">(opcional)</span></h6>
     <p class="text-muted small mb-2">JPG, PNG o WEBP, de hasta 2 MB. Es la que verá el cajero al ofrecer el salón.</p>
@@ -117,6 +145,24 @@
     imagen.hidden = false
     if (icono) icono.hidden = true
   })
+
+  // Casillas de brincolines permitidos: contador y atajos
+  const casillas = Array.from(document.querySelectorAll('.check-permitido'))
+  const cuentaPermitidos = document.getElementById('cuenta-permitidos')
+  const inputIncluidos = document.querySelector('[name="included_bouncers"]')
+  const bloquePermitidos = document.getElementById('bloque-permitidos')
+  function contarPermitidos() {
+    const n = casillas.filter(c => c.checked).length
+    const incluidos = Number(inputIncluidos.value) || 0
+    cuentaPermitidos.textContent = n + ' marcado' + (n === 1 ? '' : 's') + (incluidos > 0 ? ' (mínimo ' + incluidos + ')' : '')
+    // Con 0 brincolines incluidos no hay nada que elegir: se oculta la lista
+    bloquePermitidos.hidden = incluidos === 0
+  }
+  inputIncluidos.addEventListener('input', contarPermitidos)
+  casillas.forEach(c => c.addEventListener('change', contarPermitidos))
+  document.getElementById('marcar-todos').addEventListener('click', () => { casillas.forEach(c => { c.checked = true }); contarPermitidos() })
+  document.getElementById('marcar-ninguno').addEventListener('click', () => { casillas.forEach(c => { c.checked = false }); contarPermitidos() })
+  contarPermitidos()
 </script>
 </body>
 </html>

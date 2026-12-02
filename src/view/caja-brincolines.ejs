@@ -35,6 +35,17 @@
       <% } %>
     </form>
 
+    <%# Buscador por nombre: filtra las tarjetas en el navegador. Va FUERA del formulario de fecha para no recargar la pagina %>
+    <% if (brincolines.length > 0) { %>
+      <div style="min-width: 220px;">
+        <label for="buscar-brincolin" class="form-label small mb-1">Buscar brincolín</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="search" id="buscar-brincolin" class="form-control" placeholder="Nombre del brincolín ..." autocomplete="off">
+        </div>
+      </div>
+    <% } %>
+
     <div class="ms-auto text-end">
       <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
       <small class="text-muted"><%= resumen.libres %> libre(s) de <%= resumen.total %> brincolín(es)</small>
@@ -55,15 +66,15 @@
   </div>
 <% } %>
 
-<%# Aviso cuando la categoria elegida en la barra lateral no tiene brincolines %>
+<%# Aviso cuando la categoria o la busqueda no encuentran brincolines (el texto lo cambia el JavaScript) %>
 <div class="card shadow-sm p-4 text-center text-muted" id="sin-categoria-resultados" hidden>
   <i class="bi bi-balloon display-6"></i>
-  <p class="mt-2 mb-0">No hay brincolines libres en esta categoría para esta fecha.</p>
+  <p class="mt-2 mb-0" id="texto-sin-resultados">No hay brincolines libres en esta categoría para esta fecha.</p>
 </div>
 
 <div class="brincolin-grid">
   <% brincolines.forEach(b => { %>
-    <div class="h-100 brincolin-item" data-cat="<%= b.category_id || 'sin' %>">
+    <div class="h-100 brincolin-item" data-cat="<%= b.category_id || 'sin' %>" data-nombre="<%= b.name.toLowerCase() %>">
       <div class="brincolin-card <%= b.estado === 'libre' ? '' : 'brincolin-card--baja' %>">
 
         <div class="brincolin-card__foto">
@@ -127,25 +138,43 @@
     campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
   })
 
-  // Filtro por categoria (barra lateral): solo muestra u oculta tarjetas, sin recargar la pagina
+  // Filtros de la agenda, los dos en el navegador y combinados: categoria (barra lateral) y
+  // nombre (buscador de la tarjeta blanca). Solo muestran u ocultan tarjetas, sin recargar la pagina.
   const botonesCat = document.querySelectorAll('#categorias [data-cat]')
   const tarjetas = document.querySelectorAll('.brincolin-item')
   const avisoVacio = document.getElementById('sin-categoria-resultados')
+  const textoVacio = document.getElementById('texto-sin-resultados')
+  const buscador = document.getElementById('buscar-brincolin')
+  let categoriaActiva = '0'
+
+  // Sin distinguir mayusculas ni acentos
+  const limpiar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+
+  function aplicarFiltros() {
+    const q = buscador ? limpiar(buscador.value) : ''
+    let visibles = 0
+    tarjetas.forEach(t => {
+      const coincideCat = categoriaActiva === '0' || t.dataset.cat === categoriaActiva
+      const coincideTexto = !q || limpiar(t.dataset.nombre).includes(q)
+      const ver = coincideCat && coincideTexto
+      t.style.display = ver ? '' : 'none'
+      if (ver) visibles++
+    })
+    textoVacio.textContent = q
+      ? 'Ningún brincolín coincide con tu búsqueda.'
+      : 'No hay brincolines libres en esta categoría para esta fecha.'
+    avisoVacio.hidden = visibles > 0 || tarjetas.length === 0
+  }
 
   botonesCat.forEach(boton => {
     boton.addEventListener('click', () => {
       botonesCat.forEach(b => b.classList.remove('active'))
       boton.classList.add('active')
-      const cat = boton.dataset.cat
-      let visibles = 0
-      tarjetas.forEach(t => {
-        const ver = cat === '0' || t.dataset.cat === cat
-        t.style.display = ver ? '' : 'none'
-        if (ver) visibles++
-      })
-      avisoVacio.hidden = visibles > 0 || tarjetas.length === 0
+      categoriaActiva = boton.dataset.cat
+      aplicarFiltros()
     })
   })
+  if (buscador) buscador.addEventListener('input', aplicarFiltros)
 
   <% if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })

@@ -42,7 +42,9 @@ function leerFormulario(body) {
     deposit_amount: String(body.deposit_amount == null ? '' : body.deposit_amount).trim(),
     capacity: String(body.capacity || '').trim(),
     included_bouncers: String(body.included_bouncers || '').trim(),
-    furniture: String(body.furniture || '').trim()
+    furniture: String(body.furniture || '').trim(),
+    // Brincolines que este salon puede ofrecer (casillas del formulario): lista de ids sin repetir
+    permitidos: [...new Set([].concat(body.permitidos || []).map(Number))].filter((n) => Number.isInteger(n) && n > 0)
   }
 }
 
@@ -69,6 +71,13 @@ async function validar(datos, idActual, errorFoto) {
     errores.push('Los brincolines incluidos deben ser un número entero de 0 a 5')
   }
 
+  // Un salon que incluye brincolines necesita al menos esa cantidad de brincolines permitidos
+  // (no hay "todos por defecto": un brincolin grande no cabe en un salon chico). Con 0 incluidos no se marca nada.
+  if (brincolines > 0 && datos.permitidos.length < brincolines) {
+    errores.push('El salón incluye ' + brincolines + ' brincolín(es): marca al menos ' + brincolines +
+                 ' en "Brincolines que se pueden elegir" (o pon 0 en brincolines incluidos).')
+  }
+
   if (!datos.furniture) errores.push('Escribe el inmobiliario incluido (mesas, sillas, manteles, bocina, etc.)')
   else if (datos.furniture.length > 255) errores.push('El inmobiliario no puede pasar de 255 caracteres')
 
@@ -86,6 +95,28 @@ async function validar(datos, idActual, errorFoto) {
 
 // Si el formulario trae errores, la foto que se alcanzo a subir ya no sirve: se borra del disco
 const descartarFotoSubida = (req) => { if (req.file) borrarFoto(req.file.filename) }
+
+// Brincolines activos para las casillas del formulario (con su categoria)
+async function listaBrincolines() {
+  const [rows] = await db.query(
+    `SELECT b.id, b.name, b.measures, c.name AS categoria
+       FROM bouncers b
+       LEFT JOIN bouncer_categories c ON c.id = b.category_id
+      WHERE b.active = 1
+      ORDER BY b.name`
+  )
+  return rows
+}
+
+// Guarda los brincolines permitidos de un salon (tabla space_bouncers). Reemplaza la lista anterior.
+// Sin ninguno marcado el salon no ofrece brincolines. 'cx' es la conexion de la transaccion.
+async function guardarPermitidos(cx, idSalon, ids) {
+  await cx.query('DELETE FROM space_bouncers WHERE space_id = ?', [idSalon])
+  if (ids.length === 0) return
+  const [validos] = await cx.query('SELECT id FROM bouncers WHERE id IN (?) AND active = 1', [ids])
+  if (validos.length === 0) return
+  await cx.query('INSERT INTO space_bouncers (space_id, bouncer_id) VALUES ?', [validos.map((v) => [idSalon, v.id])])
+}
 
 
 // ======================= CONFIGURACION DE SALONES (HU-25) =======================
@@ -108,10 +139,11 @@ exports.listar = async (req, res) => {
 }
 
 // GET /espacios/agregar
-exports.mostrarAgregar = (req, res) => {
+exports.mostrarAgregar = async (req, res) => {
   res.render('espacio-form', {
     modo: 'agregar',
-    salon: { name: '', price: '', deposit_amount: '1000.00', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', image: null },
+    salon: { name: '', price: '', deposit_amount: '1000.00', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', image: null, permitidos: [] },
+    brincolines: await listaBrincolines(),
     errores: []
   })
 }
@@ -123,14 +155,28 @@ exports.agregar = async (req, res) => {
 
   if (errores.length > 0) {
     descartarFotoSubida(req)
-    return res.status(400).render('espacio-form', { modo: 'agregar', salon: { ...datos, image: null }, errores })
+    return res.status(400).render('espacio-form', {
+      modo: 'agregar', salon: { ...datos, image: null }, brincolines: await listaBrincolines(), errores
+    })
   }
 
-  await db.query(
-    `INSERT INTO spaces (name, capacity, price, deposit_amount, included_bouncers, furniture, image)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [datos.name, capacidad, precio, garantia, brincolines, datos.furniture, req.file ? req.file.filename : null]
-  )
+  // El salon y sus brincolines permitidos se guardan juntos (o no se guarda nada)
+  const cx = await db.getConnection()
+  try {
+    await cx.beginTransaction()
+    const [nuevo] = await cx.query(
+      `INSERT INTO spaces (name, capacity, price, deposit_amount, included_bouncers, furniture, image)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [datos.name, capacidad, precio, garantia, brincolines, datos.furniture, req.file ? req.file.filename : null]
+    )
+    await guardarPermitidos(cx, nuevo.insertId, brincolines > 0 ? datos.permitidos : [])
+    await cx.commit()
+  } catch (error) {
+    await cx.rollback()
+    throw error
+  } finally {
+    cx.release()
+  }
   res.redirect('/espacios?ok=creado')
 }
 
@@ -143,6 +189,7 @@ exports.mostrarEditar = async (req, res) => {
   if (filas.length === 0) return res.redirect('/espacios?error=noExiste')
 
   const s = filas[0]
+  const [permitidos] = await db.query('SELECT bouncer_id FROM space_bouncers WHERE space_id = ?', [s.id])
   res.render('espacio-form', {
     modo: 'editar',
     salon: {
@@ -153,8 +200,10 @@ exports.mostrarEditar = async (req, res) => {
       capacity: String(s.capacity),
       included_bouncers: String(s.included_bouncers),
       furniture: s.furniture,
-      image: s.image
+      image: s.image,
+      permitidos: permitidos.map((p) => p.bouncer_id)
     },
+    brincolines: await listaBrincolines(),
     errores: []
   })
 }
@@ -175,7 +224,7 @@ exports.actualizar = async (req, res) => {
   if (errores.length > 0) {
     descartarFotoSubida(req)
     return res.status(400).render('espacio-form', {
-      modo: 'editar', salon: { ...datos, id, image: fotoActual }, errores
+      modo: 'editar', salon: { ...datos, id, image: fotoActual }, brincolines: await listaBrincolines(), errores
     })
   }
 
@@ -187,12 +236,23 @@ exports.actualizar = async (req, res) => {
 
   // Cambiar el precio o la garantia NO altera eventos ya apartados: events.space_price y
   // events.deposit_amount guardan lo que valia el salon al apartar (igual que en brincolines)
-  await db.query(
-    `UPDATE spaces
-        SET name = ?, price = ?, deposit_amount = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?
-      WHERE id = ?`,
-    [datos.name, precio, garantia, capacidad, brincolines, datos.furniture, foto, id]
-  )
+  const cx = await db.getConnection()
+  try {
+    await cx.beginTransaction()
+    await cx.query(
+      `UPDATE spaces
+          SET name = ?, price = ?, deposit_amount = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?
+        WHERE id = ?`,
+      [datos.name, precio, garantia, capacidad, brincolines, datos.furniture, foto, id]
+    )
+    await guardarPermitidos(cx, id, brincolines > 0 ? datos.permitidos : [])
+    await cx.commit()
+  } catch (error) {
+    await cx.rollback()
+    throw error
+  } finally {
+    cx.release()
+  }
 
   // Hasta que el UPDATE salio bien se borra del disco la foto vieja (si ya no se usa)
   if (fotoActual && fotoActual !== foto) borrarFoto(fotoActual)

@@ -9,6 +9,11 @@ const db = conexion.promise()
 
 const METODOS = ['efectivo', 'transferencia', 'tarjeta']
 
+// Brincolines permitidos por salon (tabla space_bouncers). Un salon SIN ninguno marcado no ofrece brincolines
+// (un brincolin grande no cabe en un salon chico). Lleva UN parametro (?): el id del salon.
+// Se usa en un WHERE donde la tabla de brincolines es 'b'.
+const SQL_PERMITIDO = `EXISTS (SELECT 1 FROM space_bouncers sp WHERE sp.space_id = ? AND sp.bouncer_id = b.id)`
+
 
 // REGLAS DE ANTICIPACION (si el profesor las cambia, se cambian solo aqui)
 //   ANTICIPACION_MINIMA_DIAS: cuantos dias antes como minimo se puede apartar (0 = se puede apartar el mismo dia, 1 = desde manana)
@@ -18,8 +23,6 @@ const DIAS_PARA_ANTICIPO = 2
 const DIAS_SALDO = 1 // el saldo se liquida a mas tardar 1 dia antes del evento (siempre, sin importar cuando se aparto)
 
 // Horario del evento (fijo): los alimentos se entregan dentro de este lapso
-const HORA_INICIO = '10:00'
-const HORA_FIN = '22:00'
 
 const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 
@@ -108,8 +111,8 @@ exports.agenda = async (req, res) => {
   // Brincolines libres ese dia. Misma regla que la agenda de brincolines (utils/brincolines.js):
   // activo, sin reserva esa fecha y que se pueda ofrecer ese dia.
   const regla = reglaOfrecer(fecha, hoy)
-  const [[{ libres: brincolinesLibres }]] = await db.query(
-    `SELECT COUNT(*) AS libres
+  const [libresFilas] = await db.query(
+    `SELECT b.id
        FROM bouncers b
       WHERE b.active = 1
         AND ${regla.sql}
@@ -117,9 +120,24 @@ exports.agenda = async (req, res) => {
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)`,
     [...regla.params, fecha]
   )
+  const brincolinesLibres = libresFilas.length
+  const idsLibres = new Set(libresFilas.map((f) => f.id))
+
+  // Brincolines permitidos por salon. Sin filas = el salon no ofrece brincolines.
+  const [permitidosFilas] = await db.query('SELECT space_id, bouncer_id FROM space_bouncers')
+  const permitidosDe = new Map()
+  permitidosFilas.forEach((p) => {
+    if (!permitidosDe.has(p.space_id)) permitidosDe.set(p.space_id, new Set())
+    permitidosDe.get(p.space_id).add(p.bouncer_id)
+  })
+  const libresDelSalon = (idSalon) => {
+    const permitidos = permitidosDe.get(idSalon)
+    return permitidos ? [...permitidos].filter((id) => idsLibres.has(id)).length : 0
+  }
 
   // Estado de cada salon EN ESA FECHA
   const salones = filas.map((s) => {
+    const disponibles = libresDelSalon(s.id) // brincolines libres Y permitidos para este salon
     let estado, detalle
     if (s.evento_id) {
       estado = 'ocupado'
@@ -127,10 +145,9 @@ exports.agenda = async (req, res) => {
     } else if (fecha < hoy) {
       estado = 'pasada'
       detalle = 'Fecha pasada'
-    } else if (Number(brincolinesLibres) < s.included_bouncers) {
+    } else if (disponibles < s.included_bouncers) {
       estado = 'sin_brincolines'
-      detalle = 'Sin brincolines libres para el paquete (necesita ' + s.included_bouncers +
-                ', quedan ' + brincolinesLibres + ')'
+      detalle = 'No hay brincolines disponibles en esta fecha para este salón.'
     } else {
       estado = 'libre'
       detalle = ''
@@ -178,7 +195,7 @@ exports.agenda = async (req, res) => {
   // el orden por capacidad (Array.sort es estable)
   salones.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
 
-    res.render('caja-espacios', {
+  res.render('caja-espacios', {
     fecha,
     hoy,
     fechaTexto: etiquetaLarga(fecha),
@@ -193,15 +210,13 @@ exports.agenda = async (req, res) => {
     // Cuantos eventos corresponden a la fecha que se esta viendo (mas los que faltan por recibir): numero del boton
     eventosDelDia: eventosModal.filter((e) => e.fecha === fecha || e.sinRecibir).length,
     saldosLista,
-    salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre') : salones,
+    // El cajero ve los libres y los que no tienen brincolines ese dia (con su aviso, sin boton de apartar)
+    salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre' || s.estado === 'sin_brincolines') : salones,
     mensajeError
   })
 }
 
-// Hora actual en Mexico (HH:MM, 24 h). Mexico es UTC-6 todo el ano.
-function horaMexicoAhora() {
-  return new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(11, 16)
-}
+
 
 // ===================== APARTAR UN SALON (HU-27 y HU-28) =====================
 
@@ -209,10 +224,18 @@ function horaMexicoAhora() {
 // aqui se vuelve a comprobar en el servidor porque entre que el cajero vio la agenda y pulso
 // "Registrar" otra persona pudo apartarlo. Devuelve un texto de error o ''.
 // 'cx' puede ser el pool o una conexion con transaccion (en ese caso la fila ya va bloqueada).
+// Hora actual en Mexico (HH:MM, 24 h). Mexico es UTC-6 todo el ano.
+function horaMexicoAhora() {
+  return new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(11, 16)
+}
+
 async function motivoNoApartable(cx, salon, fecha, hoy) {
   if (!salon || !salon.active) return 'Ese salón no existe o está dado de baja.'
   if (diasEntre(hoy, fecha) < ANTICIPACION_MINIMA_DIAS) {
-    return 'La fecha del evento no puede ser anterior a hoy.'
+    if (ANTICIPACION_MINIMA_DIAS === 0) return 'La fecha del evento no puede ser anterior a hoy.'
+    return ANTICIPACION_MINIMA_DIAS === 1
+      ? 'Un salón se aparta desde mañana: la fecha no puede ser hoy ni anterior.'
+      : 'Un salón se aparta con al menos ' + ANTICIPACION_MINIMA_DIAS + ' días de anticipación.'
   }
   const [eventos] = await cx.query('SELECT id FROM events WHERE space_id = ? AND event_date = ?', [salon.id, fecha])
   if (eventos.length > 0) return 'Ese salón ya está apartado para esa fecha.'
@@ -221,17 +244,18 @@ async function motivoNoApartable(cx, salon, fecha, hoy) {
 
 // Brincolines que se pueden elegir ese dia: activos, que se puedan ofrecer (utils/brincolines.js)
 // y sin reserva en la agenda unica.
-async function brincolinesLibres(cx, fecha, hoy) {
+async function brincolinesLibres(cx, fecha, hoy, idSalon) {
   const regla = reglaOfrecer(fecha, hoy)
   const [filas] = await cx.query(
     `SELECT b.id, b.name, b.measures, b.motors, b.image, b.status,
             ${SQL_VIENE_DE_OTRA} AS viene_de_otra
        FROM bouncers b
       WHERE b.active = 1 AND ${regla.sql}
+        AND ${SQL_PERMITIDO}
         AND NOT EXISTS (SELECT 1 FROM bouncer_bookings bk
                          WHERE bk.bouncer_id = b.id AND bk.booking_date = ?)
       ORDER BY b.name`,
-    [diaAnterior(fecha), ...regla.params, fecha]
+    [diaAnterior(fecha), ...regla.params, idSalon, fecha]
   )
   // 'aviso': regresa de otra renta y podria no estar verificado ni limpio (el cajero avisa al cliente)
   return filas.map((b) => ({ ...b, aviso: sinVerificar(fecha, hoy, b) ? AVISO_SIN_VERIFICAR : '' }))
@@ -287,7 +311,7 @@ function datosVacios(fecha) {
 
 async function pintarFormulario(res, { salon, fecha, datos, errores, estado = 200 }) {
   const hoy = hoyMexico()
-  const libres = await brincolinesLibres(db, fecha, hoy)
+  const libres = await brincolinesLibres(db, fecha, hoy, salon.id)
   const categorias = agruparPorCategoria(await menuEvento(db, hoy))
   const dias = diasEntre(hoy, fecha)
   const m = calcularMontos(aCentavos(salon.price), 0, aCentavos(salon.deposit_amount))
@@ -297,7 +321,6 @@ async function pintarFormulario(res, { salon, fecha, datos, errores, estado = 20
     errores,
     libres,
     categorias,
-    horario: { inicio: HORA_INICIO, fin: HORA_FIN },
     fechaTexto: etiquetaLarga(fecha),
     soloCompleto: dias < DIAS_PARA_ANTICIPO, // muy cerca del evento: no se permite el 50%
     dias,
@@ -321,7 +344,7 @@ exports.mostrarApartar = async (req, res) => {
 
   let motivo = await motivoNoApartable(db, salon, fecha, hoy)
   if (!motivo) {
-    const libres = await brincolinesLibres(db, fecha, hoy)
+    const libres = await brincolinesLibres(db, fecha, hoy, salon.id)
     if (libres.length < salon.included_bouncers) {
       motivo = 'No hay brincolines libres suficientes para el paquete de ese salón en esa fecha.'
     }
@@ -351,7 +374,7 @@ exports.apartar = async (req, res) => {
     fecha = sumarDias(hoy, ANTICIPACION_MINIMA_DIAS)
   }
   const nombre = String(body.nombre || '').trim()
-  // Telefono: se aceptan espacios, guiones y parentesis, pero deben quedar 10 digitos
+  // Telefono: se aceptan espacios, guiones y parentesis (se quitan); puede ser extranjero (empezar con +)
   const telefono = String(body.telefono || '').replace(/[\s\-()]/g, '')
   // Domicilio por campos; en la BD se guarda como un solo texto (customers.address)
   const calle = String(body.calle || '').trim()
@@ -363,7 +386,7 @@ exports.apartar = async (req, res) => {
 
   if (!nombre) errores.push('Escribe el nombre del responsable del evento.')
   else if (nombre.length > 100) errores.push('El nombre no puede pasar de 100 caracteres.')
-    // Sin minimo de digitos (hay numeros de otros paises). El unico tope es la columna de la BD (20 caracteres)
+  // Sin minimo de digitos (hay numeros de otros paises). El unico tope es la columna de la BD (20 caracteres)
   if (!/^\+?\d+$/.test(telefono)) errores.push('Escribe un teléfono válido: solo números (puede empezar con +).')
   else if (telefono.length > 20) errores.push('El teléfono es demasiado largo (máximo 20 caracteres sin espacios ni guiones).')
   if (!calle) errores.push('Escribe la calle del domicilio del responsable.')
@@ -374,12 +397,13 @@ exports.apartar = async (req, res) => {
   else if (colonia.length > 50) errores.push('La colonia no puede pasar de 50 caracteres.')
   if (!ciudad) errores.push('Escribe la ciudad o municipio.')
   else if (ciudad.length > 40) errores.push('La ciudad no puede pasar de 40 caracteres.')
-    // El codigo postal es opcional y de cualquier formato; el tope solo cuida que el domicilio quepa en 255 caracteres
+  // El codigo postal es opcional y de cualquier formato; el tope solo cuida que el domicilio quepa en 255 caracteres
   if (cp.length > 10) errores.push('El código postal no puede pasar de 10 caracteres.')
   if (referencias.length > 60) errores.push('Las referencias no pueden pasar de 60 caracteres.')
 
   // "Hidalgo #12, Col. Centro, Uriangato, C.P. 38980. Ref: casa azul" (maximo 246 caracteres, caben en los 255 de la columna)
-    const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}` + (cp ? `, C.P. ${cp}` : '') + (referencias ? `. Ref: ${referencias}` : '')
+  const domicilio = `${calle} #${numero}, Col. ${colonia}, ${ciudad}` + (cp ? `, C.P. ${cp}` : '') + (referencias ? `. Ref: ${referencias}` : '')
+
   // Brincolines elegidos: llegan como un id (uno solo marcado) o como una lista. Deben ser
   // EXACTAMENTE los que incluye el salon y no repetirse.
   const elegidos = [...new Set([].concat(body.brincolines || []).map(Number))].filter((n) => Number.isInteger(n) && n > 0)
@@ -387,8 +411,8 @@ exports.apartar = async (req, res) => {
     errores.push('Elige ' + salon.included_bouncers + ' ' + (salon.included_bouncers === 1 ? 'brincolín' : 'brincolines') + ' de los disponibles.')
   }
 
-  // Alimentos (HU-29): opcionales. Con alimentos hace falta UNA hora de entrega dentro del horario
-  // del evento y al menos un platillo. Los precios salen de la BD, el navegador solo manda cantidades.
+  // Alimentos (HU-29): opcionales. Con alimentos hace falta UNA hora de entrega (cualquier hora: la decide
+  // el dueño) y al menos un platillo. Los precios salen de la BD, el navegador solo manda cantidades.
   const conAlimentos = body.alimentos === 'si'
   const horaTexto = String(body.hora || '').trim()
   // Los campos se llaman cantidad_<id> (planos). Con cantidad[<id>] el parser de Express (qs) arma un
@@ -501,24 +525,27 @@ exports.apartar = async (req, res) => {
     }
 
     // Se bloquean los brincolines elegidos (siempre en orden de id, para que dos cajeros no se
-    // esperen el uno al otro) y se comprueba que SIGAN libres ese dia.
-    const regla = reglaOfrecer(fecha, hoy)
-    const [brincolines] = await cx.query(
-      `SELECT b.id FROM bouncers b
-        WHERE b.id IN (?) AND b.active = 1 AND ${regla.sql}
-        ORDER BY b.id FOR UPDATE`,
-      [elegidos, ...regla.params]
-    )
-    const [ocupados] = await cx.query(
-      'SELECT bouncer_id FROM bouncer_bookings WHERE booking_date = ? AND bouncer_id IN (?)',
-      [fecha, elegidos]
-    )
-    if (brincolines.length !== elegidos.length || ocupados.length > 0) {
-      await cx.rollback()
-      return pintarFormulario(res, {
-        salon, fecha, datos, estado: 409,
-        errores: ['Alguno de los brincolines elegidos ya no está disponible para esa fecha. Elige otros.']
-      })
+    // esperen el uno al otro) y se comprueba que SIGAN libres ese dia y que el salon los permita.
+    // Un salon sin brincolines incluidos (elegidos vacio) se salta esta revision: "IN ()" no es SQL valido.
+    if (elegidos.length > 0) {
+      const regla = reglaOfrecer(fecha, hoy)
+      const [brincolines] = await cx.query(
+        `SELECT b.id FROM bouncers b
+          WHERE b.id IN (?) AND b.active = 1 AND ${regla.sql} AND ${SQL_PERMITIDO}
+          ORDER BY b.id FOR UPDATE`,
+        [elegidos, ...regla.params, salon.id]
+      )
+      const [ocupados] = await cx.query(
+        'SELECT bouncer_id FROM bouncer_bookings WHERE booking_date = ? AND bouncer_id IN (?)',
+        [fecha, elegidos]
+      )
+      if (brincolines.length !== elegidos.length || ocupados.length > 0) {
+        await cx.rollback()
+        return pintarFormulario(res, {
+          salon, fecha, datos, estado: 409,
+          errores: ['Alguno de los brincolines elegidos ya no está disponible para esa fecha. Elige otros.']
+        })
+      }
     }
 
     // El responsable NO es un catalogo: se guarda su registro con este evento
