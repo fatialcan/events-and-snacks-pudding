@@ -52,6 +52,7 @@ function construirMenu(user) {
     { seccion: MOVIMIENTOS, titulo: 'Entradas y salidas', icono: 'bi-arrow-left-right', ruta: '/movimientos', visible: tieneRol(user, 'administrador') },
     { seccion: MOVIMIENTOS, titulo: 'Cortes de caja', icono: 'bi-receipt', ruta: '/cortes', visible: tieneRol(user, 'administrador') },
     { seccion: MOVIMIENTOS, titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
+    { seccion: MOVIMIENTOS, titulo: 'Cancelaciones', icono: 'bi-calendar-x', ruta: '/cancelaciones', cuenta: 'cancelaciones', visible: tieneRol(user, 'administrador') },
     { seccion: MOVIMIENTOS, titulo: 'Garantías y devoluciones', icono: 'bi-arrow-counterclockwise', ruta: '/garantias', cuenta: 'garantias', visible: tieneRol(user, 'administrador') },
 
     { seccion: AREAS, titulo: 'Mi caja', icono: 'bi-cash-stack', ruta: '/caja', exacta: true, visible: tieneRol(user, 'cajero', 'administrador') },

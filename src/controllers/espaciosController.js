@@ -271,7 +271,7 @@ exports.desactivar = async (req, res) => {
   if (existe.length === 0) return res.redirect('/espacios?error=noExiste')
 
   const [eventos] = await db.query(
-    'SELECT id FROM events WHERE space_id = ? AND event_date >= ? LIMIT 1',
+    "SELECT id FROM events WHERE space_id = ? AND event_date >= ? AND status <> 'cancelado' LIMIT 1",
     [id, hoyMexico()]
   )
   if (eventos.length > 0) return res.redirect('/espacios?error=conEventos')

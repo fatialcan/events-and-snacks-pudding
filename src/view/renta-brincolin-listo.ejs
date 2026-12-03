@@ -1,6 +1,7 @@
 <%# Resumen de una renta de brincolin ya registrada (HU-21) con el boton del contrato (HU-22).
     El controlador (rentaBrincolinesController.verRenta) manda: renta, fechaTexto, metodo, folio,
-    total, cambio y recienCreada. %>
+    total, cambio, recienCreada, cancelacion = { cancelada, puedeSolicitar, pendiente, rechazada, motivo },
+    mensajeOk y mensajeError (punto 11: cancelar la renta). %>
 <%- include('partials/head', { titulo: 'Renta registrada' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Renta registrada' }) %>
 <% const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
@@ -19,10 +20,18 @@
     <h4 class="mb-3">Renta #<%= String(renta.id).padStart(6, '0') %></h4>
   <% } %>
 
+  <% if (cancelacion.cancelada) { %>
+    <div class="alert alert-danger py-2 small"><i class="bi bi-x-octagon-fill"></i> <strong>Renta cancelada.</strong> La fecha quedó libre en la agenda.</div>
+  <% } else if (cancelacion.pendiente) { %>
+    <div class="alert alert-warning py-2 small"><i class="bi bi-hourglass-split"></i> Cancelación solicitada: espera al administrador. Mientras tanto la renta sigue vigente.</div>
+  <% } else if (cancelacion.rechazada) { %>
+    <div class="alert alert-secondary py-2 small"><i class="bi bi-x-circle"></i> El administrador rechazó cancelar la renta<%= cancelacion.rechazada.comentario ? ': ' + cancelacion.rechazada.comentario : '' %>.</div>
+  <% } %>
+
   <table class="table table-sm mb-3">
     <tr><th class="w-50">Folio</th><td>#<%= String(renta.id).padStart(6, '0') %></td></tr>
-    <tr><th>Brincolín</th><td><%= renta.brincolin %></td></tr>
-    <tr><th>Fecha de la renta</th><td class="text-capitalize"><%= fechaTexto %></td></tr>
+    <tr><th>Brincolín</th><td><%= renta.brincolin || '—' %></td></tr>
+    <tr><th>Fecha de la renta</th><td class="text-capitalize"><%= fechaTexto || '—' %></td></tr>
     <tr><th>Cliente</th><td><%= renta.cliente %> · <%= renta.telefono %></td></tr>
     <tr><th>Domicilio de entrega</th><td><%= renta.delivery_address %></td></tr>
     <tr><th>Renta</th><td><%= dinero(Number(renta.price)) %></td></tr>
@@ -32,14 +41,62 @@
   </table>
 
   <div class="d-grid gap-2">
+    <% if (!cancelacion.cancelada) { %>
     <a href="/caja/brincolines/rentas/<%= renta.id %>/contrato.pdf" target="_blank" class="btn btn-primary">
       <i class="bi bi-file-earmark-pdf"></i> Generar contrato (PDF)
     </a>
+    <% } %>
+    <% if (cancelacion.puedeSolicitar) { %>
+      <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-cancelar-renta">
+        <i class="bi bi-x-circle"></i> Solicitar cancelación de la renta
+      </button>
+    <% } %>
     <a href="/caja/brincolines?fecha=<%= renta.fecha %>" class="btn btn-outline-secondary">Volver a la agenda</a>
   </div>
   <p class="text-muted small text-center mt-3 mb-0">Imprime el contrato para que el cliente lo firme.</p>
 </div>
 
+<% if (cancelacion.puedeSolicitar) { %>
+<%# Cancelar la renta (punto 11): el cajero escribe el motivo y el administrador decide %>
+<div class="modal fade" id="modal-cancelar-renta" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="/caja/brincolines/rentas/<%= renta.id %>/cancelar" class="modal-content" id="form-cancelar-renta">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-x-circle"></i> Cancelar la renta</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Se puede pedir en cualquier momento mientras el brincolín no se haya entregado. La aprueba el administrador, que decide cuánto se devuelve. Mientras tanto la renta sigue vigente.</p>
+        <label for="motivo" class="form-label">Motivo</label>
+        <input type="text" class="form-control" id="motivo" name="motivo" maxlength="255" autocomplete="off">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Volver</button>
+        <button type="submit" class="btn btn-danger"><i class="bi bi-send"></i> Enviar solicitud</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
 <%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 2600, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', location.pathname)
+
+  <% if (cancelacion.puedeSolicitar) { %>
+  // Cancelar la renta: el motivo es obligatorio
+  document.getElementById('form-cancelar-renta').addEventListener('submit', e => {
+    if (!e.target.motivo.value.trim()) {
+      e.preventDefault()
+      Swal.fire({ icon: 'warning', title: 'Escribe el motivo de la cancelación' })
+    }
+  })
+  <% } %>
+</script>
 </body>
 </html>

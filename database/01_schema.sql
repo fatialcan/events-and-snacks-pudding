@@ -159,9 +159,11 @@ CREATE TABLE events (
   space_id        TINYINT UNSIGNED NOT NULL,
   customer_id     INT UNSIGNED NOT NULL,            -- responsable del evento
   event_date      DATE NOT NULL,                    -- horario fijo del evento: de 10:00 am a 10:00 pm de este mismo dia
+  -- SPRINT 8: la fecha mientras el evento este vigente y NULL si esta cancelado (asi la fecha vuelve a quedar libre)
+  active_date     DATE AS (IF(status = 'cancelado', NULL, event_date)) STORED,
   space_price     DECIMAL(10,2) NOT NULL,           -- precio del salon al apartar (historico)
   deposit_amount  DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
-  status          ENUM('apartado','en_curso','finalizado') NOT NULL DEFAULT 'apartado',
+  status          ENUM('apartado','en_curso','finalizado','cancelado') NOT NULL DEFAULT 'apartado',
   delivered_at    DATETIME NULL,                    -- entrega del salon al responsable
   delivered_by    INT UNSIGNED NULL,                -- SPRINT 7: quien lo entrego
   received_at     DATETIME NULL,                    -- recepcion al terminar
@@ -171,7 +173,7 @@ CREATE TABLE events (
   notes           VARCHAR(255) NULL,
   created_by      INT UNSIGNED NOT NULL,
   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_events_space_date (space_id, event_date),
+  UNIQUE KEY uq_events_space_active (space_id, active_date),   -- un salon, un evento vigente por dia
   CONSTRAINT fk_events_space    FOREIGN KEY (space_id)    REFERENCES spaces(id),
   CONSTRAINT fk_events_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
   CONSTRAINT fk_events_user     FOREIGN KEY (created_by)  REFERENCES users(id),
@@ -193,7 +195,7 @@ CREATE TABLE event_damages (
   CONSTRAINT chk_event_damages_cost CHECK (cost >= 0)
 );
 
--- categorias de brincolines (ninos, ninas, acuaticos...), las administra el administrador.
+-- SPRINT 8 (pulido): categorias de brincolines (ninos, ninas, acuaticos...), las administra el administrador.
 -- Cada brincolin tiene UNA categoria (opcional). Si se elimina la categoria, sus brincolines quedan sin categoria.
 CREATE TABLE bouncer_categories (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -229,7 +231,7 @@ CREATE TABLE bouncers (
   CONSTRAINT fk_bouncers_categoria FOREIGN KEY (category_id) REFERENCES bouncer_categories(id) ON DELETE SET NULL
 );
 
--- brincolines que cada salon puede ofrecer (relacion N:M salon-brincolin).
+-- SPRINT 8 (pulido): brincolines que cada salon puede ofrecer (relacion N:M salon-brincolin).
 -- Un salon SIN filas aqui acepta todos los brincolines libres (como antes). Lo configura el administrador en Editar salon.
 CREATE TABLE space_bouncers (
   space_id    TINYINT UNSIGNED NOT NULL,
@@ -432,7 +434,8 @@ CREATE TABLE approval_requests (
   -- ('devolucion' queda sin uso)
   type            ENUM('cancelacion_comanda','devolucion','cancelacion_alimentos_evento',
                        'devolucion_garantia','devolucion_pago_completo','devolucion_diferencia',
-                       'devolucion_garantia_evento') NOT NULL,   -- SPRINT 7: garantia de un salon (event_id)
+                       'devolucion_garantia_evento',             -- SPRINT 7: garantia de un salon (event_id)
+                       'cancelacion_renta','cancelacion_evento') NOT NULL,   -- SPRINT 8: cancelar una renta de brincolin / un evento
   reason          VARCHAR(255) NOT NULL,
   amount          DECIMAL(10,2) NULL,        -- monto a devolver (puede ser parcial)
   order_id        INT UNSIGNED NULL,         -- comanda o alimentos de evento a cancelar

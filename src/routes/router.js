@@ -25,6 +25,7 @@ const movimientosController = require('../controllers/movimientosController')
 const cierreEventosController = require('../controllers/cierreEventosController')
 const garantiasSalonesController = require('../controllers/garantiasSalonesController')
 const dashboardController = require('../controllers/dashboardController')
+const cancelacionesController = require('../controllers/cancelacionesController')
 const { isAuthenticated } = authController
 
 
@@ -131,6 +132,9 @@ router.get('/solicitudes', soloAdmin, solicitudesController.listar)
 router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar)
 router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
 
+router.get('/cancelaciones', soloAdmin, cancelacionesController.listar)
+router.post('/cancelaciones/:id/aprobar', soloAdmin, cancelacionesController.aprobar)
+router.post('/cancelaciones/:id/rechazar', soloAdmin, cancelacionesController.rechazar)
 // Garantias y devoluciones de brincolines: solo administrador
 router.post('/garantias/salones/:id/aprobar', soloAdmin, garantiasSalonesController.aprobar)
 router.post('/garantias/salones/:id/rechazar', soloAdmin, garantiasSalonesController.rechazar)
@@ -172,6 +176,7 @@ const cajaBrincolinesAbierta = [...cajaBrincolines, requireCajaAbierta]
 router.get('/caja/brincolines', cajaBrincolinesAbierta, rentaBrincolinesController.agenda)
 router.get('/caja/brincolines/rentas/:id', cajaBrincolines, rentaBrincolinesController.verRenta)
 router.get('/caja/brincolines/rentas/:id/contrato.pdf', cajaBrincolines, rentaBrincolinesController.contrato)
+router.post('/caja/brincolines/rentas/:id/cancelar', cajaBrincolines, cancelacionesController.solicitarRenta)
 router.get('/caja/brincolines/:id/rentar', cajaBrincolinesAbierta, rentaBrincolinesController.mostrarRentar)
 router.post('/caja/brincolines/:id/rentar', cajaBrincolines, rentaBrincolinesController.rentar)
 
@@ -186,6 +191,7 @@ router.post('/caja/espacios/eventos/:id/entregar', cajaEspacios, cierreEventosCo
 router.post('/caja/espacios/eventos/:id/recibir', cajaEspacios, cierreEventosController.recibir)
 router.post('/caja/espacios/eventos/:id/cancelar-alimentos', cajaEspacios, cierreEventosController.solicitarCancelacionAlimentos)
 router.get('/caja/espacios/eventos/:id/contrato.pdf', cajaEspacios, rentaEspaciosController.contrato)
+router.post('/caja/espacios/eventos/:id/cancelar', cajaEspacios, cancelacionesController.solicitarEvento)
 router.get('/caja/espacios/:id/apartar', cajaEspaciosAbierta, rentaEspaciosController.mostrarApartar)
 router.post('/caja/espacios/:id/apartar', cajaEspacios, rentaEspaciosController.apartar)
 

@@ -392,15 +392,15 @@ exports.rentar = async (req, res) => {
 // Datos completos de una renta (para la pantalla de resumen y para el contrato)
 async function cargarRenta(id) {
   const [filas] = await db.query(
-    `SELECT r.id, r.delivery_address, r.price, r.deposit_amount, r.created_at,
+    `SELECT r.id, r.status, r.delivery_address, r.price, r.deposit_amount, r.created_at,
             c.name AS cliente, c.phone AS telefono,
             bk.booking_date, DATE_FORMAT(bk.booking_date, '%Y-%m-%d') AS fecha,
             b.name AS brincolin, b.measures, b.motors, b.install_requirements,
             u.name AS cajero
        FROM bouncer_rentals r
        JOIN customers c ON c.id = r.customer_id
-       JOIN bouncer_bookings bk ON bk.rental_id = r.id
-       JOIN bouncers b ON b.id = bk.bouncer_id
+       LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+       LEFT JOIN bouncers b ON b.id = bk.bouncer_id
        JOIN users u ON u.id = r.created_by
       WHERE r.id = ?`,
     [id]
@@ -416,15 +416,42 @@ async function cargarRenta(id) {
 
 // GET /caja/brincolines/rentas/:id
 // Resumen de la renta ya registrada, con el boton para generar el contrato.
+// Avisos de error de la pantalla de la renta (cancelacion)
+const MENSAJES_ERROR_RENTA = {
+  motivo: 'Escribe el motivo de la cancelación (máximo 255 caracteres).',
+  noVigente: 'Esa renta ya no se puede cancelar: ya se entregó, ya pasó su fecha o ya estaba cancelada.',
+  yaSolicitada: 'Esa renta ya tiene una solicitud de cancelación pendiente.'
+}
+
 exports.verRenta = async (req, res) => {
   const renta = await cargarRenta(Number(req.params.id))
   if (!renta) {
     return res.status(404).render('error', { titulo: 'Renta no encontrada', mensaje: 'Esa renta no existe.' })
   }
   const cambio = Number(req.query.cambio)
+
+  // Punto 11: cancelar la renta. Solo si sigue agendada (el brincolin aun no sale) y la fecha no ha pasado.
+  const [solicitudes] = await db.query(
+    `SELECT status, reason, review_comment FROM approval_requests
+      WHERE rental_id = ? AND type = 'cancelacion_renta' ORDER BY id DESC LIMIT 1`,
+    [renta.id]
+  )
+  const sol = solicitudes[0] || null
+  const vigente = renta.status === 'agendada' && renta.fecha && renta.fecha >= hoyMexico()
+  const cancelacion = {
+    cancelada: renta.status === 'cancelada',
+    puedeSolicitar: Boolean(vigente && !(sol && sol.status === 'pendiente')),
+    pendiente: Boolean(sol && sol.status === 'pendiente'),
+    rechazada: sol && sol.status === 'rechazada' ? { comentario: sol.review_comment } : null,
+    motivo: sol ? sol.reason : ''
+  }
+
   res.render('renta-brincolin-listo', {
     renta,
-    fechaTexto: etiquetaLarga(renta.fecha),
+    cancelacion,
+    mensajeOk: req.query.ok === 'cancelacion' ? 'Solicitud de cancelación enviada: la renta sigue vigente hasta que el administrador la apruebe' : '',
+    mensajeError: MENSAJES_ERROR_RENTA[req.query.error] || '',
+    fechaTexto: renta.fecha ? etiquetaLarga(renta.fecha) : '',
     metodo: renta.pagos[0] ? renta.pagos[0].method : '',
     folio: renta.pagos[0] ? renta.pagos[0].reference : null,
     total: Number(renta.price) + Number(renta.deposit_amount),
@@ -446,7 +473,7 @@ function clausulas(renta) {
     ['TERCERA. Pago.', 'El ARRENDATARIO cubre en este acto el pago completo de la renta y una cuota de garantía de ' + garantia + ', por la forma de pago indicada.'],
     ['CUARTA. Garantía.', 'Al recoger el brincolín, el personal del ARRENDADOR verifica su estado. Si funciona correctamente, la cuota de garantía se devuelve al ARRENDATARIO. Si presenta daños causados por el ARRENDATARIO, y el daño es mayor a la cuota de garantía, el daño se registra y se le cobra. Si el daño no fue causado por el ARRENDATARIO, no se le cobra y se le devuelve la garantía.'],
     ['QUINTA. Uso y cuidado.', 'El ARRENDATARIO es responsable del brincolín desde su instalación hasta que sea recogido, y se obliga a darle un uso adecuado y a supervisar a las personas que lo utilicen.'],
-    ['SEXTA. Cancelaciones.', 'Una vez registrada la renta no se admiten cancelaciones.']
+    ['SEXTA. Cancelaciones.', 'El ARRENDATARIO puede solicitar la cancelación de la renta en cualquier momento mientras el brincolín no haya sido entregado. La cancelación debe ser autorizada por el ARRENDADOR, quien decide la cantidad que se devuelve, por el mismo medio de pago.']
   ]
 }
 
@@ -466,6 +493,9 @@ exports.contrato = async (req, res) => {
   const renta = await cargarRenta(Number(req.params.id))
   if (!renta) {
     return res.status(404).render('error', { titulo: 'Contrato no encontrado', mensaje: 'Esa renta no existe.' })
+  }
+  if (renta.status === 'cancelada') {
+    return res.status(409).render('error', { titulo: 'Renta cancelada', mensaje: 'Esa renta fue cancelada: ya no tiene contrato.' })
   }
 
   const folio = String(renta.id).padStart(6, '0')

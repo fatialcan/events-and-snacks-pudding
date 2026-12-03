@@ -49,7 +49,8 @@ const formatoFechaHora = (() => {
 const ESTADOS_EVENTO = {
   apartado: { texto: 'Apartado', clase: 'secondary' },
   en_curso: { texto: 'En curso', clase: 'primary' },
-  finalizado: { texto: 'Finalizado', clase: 'success' }
+  finalizado: { texto: 'Finalizado', clase: 'success' },
+  cancelado: { texto: 'Cancelado', clase: 'danger' }
 }
 
 // Dias que faltan de 'desde' a 'hasta' (ambas AAAA-MM-DD). Se calcula en UTC para que el
@@ -101,7 +102,7 @@ exports.agenda = async (req, res) => {
     `SELECT s.id, s.name, s.capacity, s.price, s.included_bouncers, s.furniture, s.image,
             e.id AS evento_id, c.name AS responsable
        FROM spaces s
-       LEFT JOIN events e    ON e.space_id = s.id AND e.event_date = ?
+       LEFT JOIN events e    ON e.space_id = s.id AND e.event_date = ? AND e.status <> 'cancelado'
        LEFT JOIN customers c ON c.id = e.customer_id
       WHERE s.active = 1
       ORDER BY s.capacity, s.name`,
@@ -167,7 +168,7 @@ exports.agenda = async (req, res) => {
        FROM events e
        JOIN spaces s    ON s.id = e.space_id
        JOIN customers c ON c.id = e.customer_id
-      WHERE e.status IN ('apartado', 'en_curso') OR e.event_date >= ?
+      WHERE e.status <> 'cancelado' AND (e.status IN ('apartado', 'en_curso') OR e.event_date >= ?)
       ORDER BY e.event_date, s.capacity, e.id
       LIMIT 500`,
     [sumarDias(hoy, -30)]
@@ -237,7 +238,7 @@ async function motivoNoApartable(cx, salon, fecha, hoy) {
       ? 'Un salón se aparta desde mañana: la fecha no puede ser hoy ni anterior.'
       : 'Un salón se aparta con al menos ' + ANTICIPACION_MINIMA_DIAS + ' días de anticipación.'
   }
-  const [eventos] = await cx.query('SELECT id FROM events WHERE space_id = ? AND event_date = ?', [salon.id, fecha])
+  const [eventos] = await cx.query("SELECT id FROM events WHERE space_id = ? AND event_date = ? AND status <> 'cancelado'", [salon.id, fecha])
   if (eventos.length > 0) return 'Ese salón ya está apartado para esa fecha.'
   return ''
 }
@@ -698,8 +699,16 @@ async function cargarEvento(id) {
     )
   }
 
+  // Punto 11: ultima solicitud de cancelar el EVENTO completo (la aprueba o rechaza el administrador)
+  const [solCancelacion] = await db.query(
+    `SELECT status, reason, review_comment FROM approval_requests
+      WHERE event_id = ? AND type = 'cancelacion_evento' ORDER BY id DESC LIMIT 1`,
+    [id]
+  )
+
   return {
     ...filas[0], brincolines, pagos, comida: Number(comida.total), partidas, entrega,
+    solicitudCancelacion: solCancelacion[0] || null,
     cuentas,
     dano: danos[0] || null,
     solicitudGarantia: solGarantia[0] || null,
@@ -762,6 +771,7 @@ exports.verEvento = async (req, res) => {
   // ---- HU-33: cancelacion de alimentos ----
   const pedido = evento.pedido
   const solAl = evento.solicitudAlimentos
+  const solCan = evento.solicitudCancelacion
   const alimentos = {
     hay: Boolean(pedido),
     estadoPedido: pedido ? pedido.status : null,
@@ -810,6 +820,14 @@ exports.verEvento = async (req, res) => {
       garantia: estadoGarantia(evento, m)
     },
     alimentos,
+    // Punto 11: cancelar el evento completo. Solo mientras siga apartado (no entregado) y sin otra solicitud pendiente
+    cancelacion: {
+      puedeSolicitar: evento.status === 'apartado' && !(solCan && solCan.status === 'pendiente'),
+      pendiente: Boolean(solCan && solCan.status === 'pendiente'),
+      rechazada: solCan && solCan.status === 'rechazada' ? { comentario: solCan.review_comment } : null,
+      motivo: solCan ? solCan.reason : '',
+      comentario: solCan ? solCan.review_comment : ''
+    },
     mensajeOk: MENSAJES_OK_EVENTO[req.query.ok] || '',
     mensajeError: ERRORES_SALDO[req.query.error] || ''
   })
@@ -822,7 +840,8 @@ exports.verEvento = async (req, res) => {
 const MENSAJES_OK_EVENTO = {
   entregado: 'Salón entregado: el evento está en curso',
   recibido: 'Salón recibido: el evento quedó finalizado',
-  solicitud: 'Solicitud enviada: el administrador la revisará'
+  solicitud: 'Solicitud enviada: el administrador la revisará',
+  cancelacion: 'Solicitud de cancelación enviada: el evento sigue vigente hasta que el administrador la apruebe'
 }
 
 // Avisos de error del resumen del evento (HU-30 saldo, HU-32 entrega y recepcion, HU-33 alimentos)
@@ -1007,7 +1026,7 @@ function clausulas(evento, m, limiteSaldo) {
     ['Uso y cuidado.', 'El ARRENDATARIO es responsable del salón, del mobiliario y de los brincolines desde su entrega hasta su recepción, se obliga a darles un uso adecuado y a no exceder la capacidad de ' + evento.capacity + ' personas.'],
     ['Menores de edad.', 'No puede haber niños o menores de edad en el salón sin la supervisión de un adulto. El ARRENDATARIO, como responsable del evento, debe permanecer presente durante todo el evento y es responsable de los menores que asistan.'],
     ['Garantía.', 'Al recibir el salón, el personal del ARRENDADOR verifica su estado en presencia del responsable del evento. Si se entrega limpio y sin daños, la cuota de garantía se devuelve al ARRENDATARIO, previa aprobación del administrador, por el mismo medio de pago con que se cobró. Si presenta daños, la cuota de garantía se retiene y, si el costo del daño es mayor a la cuota, el ARRENDATARIO paga la diferencia.'],
-    ['Cancelaciones.', 'La renta del salón no es reembolsable. Los alimentos pueden cancelarse hasta 24 horas antes de la hora de entrega, siempre que la cocina no haya iniciado su preparación y previa aprobación del administrador; se devolverá únicamente el excedente de lo pagado, por el mismo medio de pago. Pasado ese plazo la cancelación no es un derecho del ARRENDATARIO y solo procede como excepción autorizada por el administrador.']
+    ['Cancelaciones.', 'La cancelación del evento completo puede solicitarse en cualquier momento mientras el salón no haya sido entregado; la aprueba el administrador, quien decide qué cantidad se devuelve, por el mismo medio de pago. Los alimentos pueden cancelarse hasta 24 horas antes de la hora de entrega, siempre que la cocina no haya iniciado su preparación y previa aprobación del administrador; se devolverá únicamente el excedente de lo pagado, por el mismo medio de pago. Pasado ese plazo la cancelación no es un derecho del ARRENDATARIO y solo procede como excepción autorizada por el administrador.']
   )
   // Se numeran en orden, sea cual sea el numero de clausulas (la de alimentos es opcional)
   const ordinales = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA']
@@ -1030,6 +1049,9 @@ exports.contrato = async (req, res) => {
   const evento = await cargarEvento(Number(req.params.id))
   if (!evento) {
     return res.status(404).render('error', { titulo: 'Contrato no encontrado', mensaje: 'Ese evento no existe.' })
+  }
+  if (evento.status === 'cancelado') {
+    return res.status(409).render('error', { titulo: 'Evento cancelado', mensaje: 'Ese evento fue cancelado: ya no tiene contrato.' })
   }
 
   const folio = String(evento.id).padStart(6, '0')

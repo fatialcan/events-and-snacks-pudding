@@ -1,0 +1,180 @@
+<%# Cancelaciones de rentas de brincolines y eventos en salon (administrador, punto 11).
+    El controlador (cancelacionesController.listar) manda: pendientes, cajas (cajas abiertas de cajeros),
+    resueltas, mensajeOk y mensajeError. %>
+<%- include('partials/head', { titulo: 'Cancelaciones' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Cancelaciones' }) %>
+
+<h5 class="mb-3"><i class="bi bi-calendar-x"></i> Cancelaciones de rentas y eventos</h5>
+<p class="text-muted small">El cajero pide la cancelación. Al aprobarla tú decides cuánto se devuelve (puede ser $0 y no puede pasar de lo pagado),
+  la renta o el evento quedan cancelados y la fecha vuelve a quedar libre.</p>
+
+<div class="card shadow-sm mb-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Folio</th>
+          <th>Detalle</th>
+          <th>Cliente</th>
+          <th>Motivo</th>
+          <th>Solicitó</th>
+          <th class="text-end">Pagado</th>
+          <th style="min-width: 130px;">Se devuelve</th>
+          <th style="min-width: 210px;">Caja de devolución</th>
+          <th class="text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (pendientes.length === 0) { %>
+          <tr><td colspan="9" class="text-center text-muted py-4">
+            <i class="bi bi-check2-circle"></i> No hay cancelaciones por revisar
+          </td></tr>
+        <% } %>
+        <% pendientes.forEach(s => { %>
+          <tr>
+            <td class="fw-bold text-nowrap">
+              <span class="badge text-bg-<%= s.esRenta ? 'info' : 'secondary' %> d-block mb-1"><%= s.esRenta ? 'Renta' : 'Evento' %></span>
+              #<%= s.folio %>
+              <form id="form-can-<%= s.id %>" method="POST" class="form-cancelacion" data-pagado="<%= s.pagadoCent %>" data-es-renta="<%= s.esRenta ? '1' : '0' %>">
+                <input type="hidden" name="comentario" value="">
+              </form>
+            </td>
+            <td>
+              <div class="fw-semibold"><%= s.detalle %></div>
+              <div class="small text-muted"><i class="bi bi-calendar-event"></i> <%= s.fecha %></div>
+            </td>
+            <td><%= s.cliente %></td>
+            <td><%= s.motivo %></td>
+            <td class="small text-nowrap"><%= s.solicitante %><br><span class="text-muted"><%= s.creada %></span></td>
+            <td class="text-end fw-bold text-nowrap">
+              <%= s.pagado %>
+              <% if (s.medios) { %><div class="small fw-normal text-muted text-capitalize"><%= s.medios %></div><% } %>
+            </td>
+            <td>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="text" inputmode="decimal" name="monto" form="form-can-<%= s.id %>" class="form-control" value="0.00" autocomplete="off">
+              </div>
+              <button type="button" class="btn btn-link btn-sm p-0 btn-todo" data-form="form-can-<%= s.id %>" data-monto="<%= (s.pagadoCent / 100).toFixed(2) %>">Devolver todo</button>
+            </td>
+            <td>
+              <select name="sesion" form="form-can-<%= s.id %>" class="form-select form-select-sm">
+                <% if (cajas.length === 0) { %>
+                  <option value="">No hay cajas abiertas</option>
+                <% } else { %>
+                  <option value="">Solo si devuelves dinero…</option>
+                  <% cajas.forEach(c => { %>
+                    <option value="<%= c.id %>"><%= c.cajero %> · abierta <%= c.abierta %></option>
+                  <% }) %>
+                <% } %>
+              </select>
+            </td>
+            <td class="text-center text-nowrap">
+              <button type="submit" form="form-can-<%= s.id %>" formaction="/cancelaciones/<%= s.id %>/aprobar" class="btn btn-success btn-sm btn-aprobar">
+                <i class="bi bi-check-lg"></i> Aprobar
+              </button>
+              <button type="submit" form="form-can-<%= s.id %>" formaction="/cancelaciones/<%= s.id %>/rechazar" class="btn btn-outline-danger btn-sm btn-rechazar">
+                <i class="bi bi-x-lg"></i> Rechazar
+              </button>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h6 class="text-muted"><i class="bi bi-clock-history"></i> Últimas resueltas</h6>
+<div class="card shadow-sm p-3">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Folio</th><th>Resultado</th><th>Motivo</th><th>Comentario</th><th>Solicitó</th><th>Resolvió</th><th>Fecha</th></tr></thead>
+      <tbody>
+        <% if (resueltas.length === 0) { %>
+          <tr><td colspan="7" class="text-center text-muted py-3">Todavía no hay cancelaciones resueltas</td></tr>
+        <% } %>
+        <% resueltas.forEach(r => { %>
+          <tr>
+            <td class="text-nowrap">#<%= r.folio %><div class="small text-muted"><%= r.tipo %></div></td>
+            <td>
+              <% if (r.estado === 'aprobada') { %><span class="badge text-bg-success">Aprobada</span>
+                <div class="small text-muted"><%= r.monto ? 'Devuelto ' + r.monto : '' %></div>
+              <% } else { %><span class="badge text-bg-danger">Rechazada</span><% } %>
+            </td>
+            <td><%= r.motivo %></td>
+            <td><%= r.comentario || '—' %></td>
+            <td><%= r.solicitante %></td>
+            <td><%= r.revisor || '—' %></td>
+            <td><%= r.fecha %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/layout-fin') %>
+<script>
+  <% if (mensajeOk) { %>
+    Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 2200, showConfirmButton: false })
+  <% } else if (mensajeError) { %>
+    Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
+  <% } %>
+  history.replaceState(null, '', '/cancelaciones')
+
+  const dinero = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+
+  // "Devolver todo" llena el monto con lo pagado
+  document.querySelectorAll('.btn-todo').forEach(b => b.addEventListener('click', () => {
+    document.querySelector('input[name=monto][form="' + b.dataset.form + '"]').value = b.dataset.monto
+  }))
+
+  // Antes de enviar: validar el monto y la caja, y confirmar la aprobacion o pedir el motivo del rechazo.
+  // event.submitter es el boton que se pulso (Aprobar o Rechazar).
+  document.querySelectorAll('.form-cancelacion').forEach(form => {
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      const boton = e.submitter
+      const aprobar = boton.classList.contains('btn-aprobar')
+      const monto = document.querySelector('input[name=monto][form="' + form.id + '"]')
+      const select = document.querySelector('select[name=sesion][form="' + form.id + '"]')
+      const tipo = form.dataset.esRenta === '1' ? 'la renta' : 'el evento'
+
+      let texto = ''
+      if (aprobar) {
+        if (!/^\d+(\.\d{1,2})?$/.test(monto.value.trim())) {
+          Swal.fire({ icon: 'warning', title: 'Monto no válido', text: 'Escribe cuánto se devuelve (solo números, hasta 2 decimales; puede ser 0).' })
+          return
+        }
+        const cent = Math.round(parseFloat(monto.value) * 100)
+        if (cent > Number(form.dataset.pagado)) {
+          Swal.fire({ icon: 'warning', title: 'Es más de lo pagado', text: 'No se puede devolver más de ' + dinero(Number(form.dataset.pagado) / 100) + '.' })
+          return
+        }
+        if (cent > 0 && !select.value) {
+          Swal.fire({ icon: 'warning', title: 'Elige una caja', text: 'Indica en la caja de qué cajero se registra la devolución.' })
+          return
+        }
+        texto = 'Se cancelará ' + tipo + ' y la fecha quedará libre. '
+          + (cent > 0 ? 'Se devolverán ' + dinero(cent / 100) + ' por el medio con que se pagó, desde la caja de '
+              + select.options[select.selectedIndex].text.split(' · ')[0] + '.' : 'No se devolverá dinero.')
+      }
+
+      const r = await Swal.fire(aprobar
+        ? { icon: 'question', title: '¿Aprobar la cancelación?', text: texto,
+            showCancelButton: true, confirmButtonText: 'Sí, aprobar', cancelButtonText: 'Volver' }
+        : { icon: 'warning', title: 'Rechazar la solicitud', input: 'text', inputPlaceholder: 'Motivo del rechazo',
+            inputAttributes: { maxlength: 255 }, showCancelButton: true, confirmButtonText: 'Rechazar',
+            cancelButtonText: 'Volver',
+            inputValidator: v => (!v || !v.trim()) ? 'Escribe el motivo del rechazo' : null })
+
+      if (!r.isConfirmed) return
+      if (!aprobar) form.querySelector('[name=comentario]').value = r.value
+      // form.submit() NO vuelve a disparar este evento
+      form.setAttribute('action', boton.getAttribute('formaction'))
+      form.submit()
+    })
+  })
+</script>
+</body>
+</html>

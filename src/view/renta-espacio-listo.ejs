@@ -6,7 +6,8 @@
     pagoSaldo, vencido, puedePagarSaldo, cierre, alimentos, mensajeOk y mensajeError.
       cierre   = { puedeEntregar, motivoNoEntregar, puedeRecibir, entregado, entrego, recibido, recibio,
                    limpio, dano, garantia }
-      alimentos = { hay, estadoPedido, solicitud, puedeSolicitar, limiteHoras, fueraPlazo } %>
+      alimentos = { hay, estadoPedido, solicitud, puedeSolicitar, limiteHoras, fueraPlazo }
+      cancelacion = { puedeSolicitar, pendiente, rechazada, motivo, comentario }   (punto 11: cancelar el evento completo) %>
 <%- include('partials/head', { titulo: 'Evento apartado' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Evento apartado' }) %>
 <% const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1) %>
@@ -34,6 +35,14 @@
     <h4 class="mb-3">Evento #<%= String(evento.id).padStart(6, '0') %></h4>
   <% } %>
 
+  <% if (evento.status === 'cancelado') { %>
+    <div class="alert alert-danger py-2 small"><i class="bi bi-x-octagon-fill"></i> <strong>Evento cancelado.</strong> La fecha quedó libre para otro evento en este salón.</div>
+  <% } else if (cancelacion.pendiente) { %>
+    <div class="alert alert-warning py-2 small"><i class="bi bi-hourglass-split"></i> Cancelación del evento solicitada: espera al administrador. Mientras tanto el evento sigue vigente.</div>
+  <% } else if (cancelacion.rechazada) { %>
+    <div class="alert alert-secondary py-2 small"><i class="bi bi-x-circle"></i> El administrador rechazó cancelar el evento<%= cancelacion.rechazada.comentario ? ': ' + cancelacion.rechazada.comentario : '' %>.</div>
+  <% } %>
+
   <table class="table table-sm mb-3">
     <tr><th class="w-50">Folio</th><td>#<%= String(evento.id).padStart(6, '0') %></td></tr>
     <tr><th>Estado del evento</th><td><span class="badge text-bg-<%= estadoEvento.clase %>"><%= estadoEvento.texto %></span></td></tr>
@@ -42,7 +51,7 @@
     <tr><th>Responsable</th><td><%= evento.responsable %> · <%= evento.telefono %></td></tr>
     <tr><th>Domicilio</th><td><%= evento.domicilio %></td></tr>
     <tr><th>Brincolines</th>
-        <td><% evento.brincolines.forEach((b, i) => { %><%= i > 0 ? ', ' : '' %><%= b.name %><% }) %></td></tr>
+        <td><% evento.brincolines.forEach((b, i) => { %><%= i > 0 ? ', ' : '' %><%= b.name %><% }) %><%= evento.brincolines.length === 0 ? '—' : '' %></td></tr>
     <tr><th>Renta del salón</th><td><%= dinero(montos.renta) %></td></tr>
     <% if (evento.partidas.length > 0) { %>
       <tr><th>Alimentos</th>
@@ -154,6 +163,13 @@
     <% if (alimentos.puedeSolicitar) { %>
       <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-cancelar-alimentos">
         <i class="bi bi-x-circle"></i> Solicitar cancelación de alimentos
+      </button>
+    <% } %>
+
+    <%# Punto 11: cancelar el evento completo (solo mientras siga apartado, sin entregar) %>
+    <% if (cancelacion.puedeSolicitar) { %>
+      <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-cancelar-evento">
+        <i class="bi bi-calendar-x"></i> Solicitar cancelación del evento
       </button>
     <% } %>
 
@@ -317,6 +333,29 @@
 </div>
 <% } %>
 
+<% if (cancelacion.puedeSolicitar) { %>
+<%# Cancelar el evento completo (punto 11): el cajero escribe el motivo y el administrador decide cuanto se devuelve %>
+<div class="modal fade" id="modal-cancelar-evento" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="/caja/espacios/eventos/<%= evento.id %>/cancelar" class="modal-content" id="form-cancelar-evento">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-calendar-x"></i> Cancelar el evento</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Se cancela el evento completo (salón, brincolines y alimentos). Se puede pedir en cualquier momento mientras el salón no se haya entregado. La aprueba el administrador, que decide cuánto se devuelve. Mientras tanto el evento sigue vigente.</p>
+        <label for="motivo-evento" class="form-label">Motivo</label>
+        <input type="text" class="form-control" id="motivo-evento" name="motivo" maxlength="255" autocomplete="off">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Volver</button>
+        <button type="submit" class="btn btn-danger"><i class="bi bi-send"></i> Enviar solicitud</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
 <%- include('partials/layout-fin') %>
 <script>
   <% if (mensajeOk) { %>
@@ -394,6 +433,16 @@
     }
   })
   actualizarRecepcion()
+  <% } %>
+
+  <% if (cancelacion.puedeSolicitar) { %>
+  // Cancelar el evento: el motivo es obligatorio
+  document.getElementById('form-cancelar-evento').addEventListener('submit', e => {
+    if (!e.target.motivo.value.trim()) {
+      e.preventDefault()
+      Swal.fire({ icon: 'warning', title: 'Escribe el motivo de la cancelación' })
+    }
+  })
   <% } %>
 
   <% if (alimentos.puedeSolicitar) { %>
