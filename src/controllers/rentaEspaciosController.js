@@ -158,10 +158,8 @@ exports.agenda = async (req, res) => {
 
   const libres = salones.filter((s) => s.estado === 'libre').length
 
-  // Eventos para el modal "Eventos" (HU-32): los que siguen vigentes (apartados o en curso) y los
-  // finalizados de los ultimos 30 dias. El modal los filtra en el navegador por fecha y por texto.
-  // El cajero solo ve salones libres, asi que este modal es su camino al resumen del evento: desde
-  // ahi entrega o recibe el salon, aunque el evento ya este pagado completo.
+  // Eventos para el modal "Eventos": los que siguen vigentes (apartados o en curso) y los
+  // finalizados de los ultimos 365 dias. 
   const [eventosTodos] = await db.query(
     `SELECT e.id, e.status, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
             s.name AS salon, c.name AS responsable, c.phone AS telefono
@@ -170,8 +168,8 @@ exports.agenda = async (req, res) => {
        JOIN customers c ON c.id = e.customer_id
       WHERE e.status IN ('apartado', 'en_curso') OR e.event_date >= ?
       ORDER BY e.event_date, s.capacity, e.id
-      LIMIT 500`,
-    [sumarDias(hoy, -30)]
+      LIMIT 2000`,
+    [sumarDias(hoy, -365)]
   )
   const eventosModal = eventosTodos.map((e) => ({
     id: e.id,

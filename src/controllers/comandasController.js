@@ -118,7 +118,7 @@ exports.mostrar = async (req, res) => {
   const categorias = [...new Map(menu.map((p) => [p.categoria_id, p.categoria])).entries()]
     .map(([id, nombre]) => ({ id, nombre }))
 
-  // Ventas de este cajero de los ultimos 30 dias (para reimprimir el ticket o solicitar su cancelacion).
+  // Ventas de este cajero de los ultimos 365 dias (para reimprimir el ticket o solicitar su cancelacion).
   // El modal las filtra en el navegador por fecha y por texto. El total NO esta guardado
   // en orders: se calcula sumando partidas + toppings (por eso las subconsultas).
   const [ventas] = await db.query(
@@ -134,9 +134,9 @@ exports.mostrar = async (req, res) => {
                FROM order_items oi WHERE oi.order_id = o.id) AS total
        FROM orders o
       WHERE o.cashier_id = ? AND o.type IN ('aqui', 'llevar')
-        AND o.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+        AND o.created_at >= DATE_SUB(NOW(), INTERVAL 365 DAY)
       ORDER BY o.id DESC
-      LIMIT 500`,
+      LIMIT 2000`,
     [req.user.id]
   )
   // Dia de la venta en hora de Mexico (AAAA-MM-DD), para el filtro de fecha del modal

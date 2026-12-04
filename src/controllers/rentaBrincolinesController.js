@@ -148,10 +148,7 @@ exports.agenda = async (req, res) => {
   const sinCategoria = visibles.filter((b) => !b.category_id).length
 
   // Rentas para el modal "Rentas": las que siguen vigentes (agendadas, entregadas o en verificacion) y las
-  // finalizadas de los ultimos 30 dias. El modal las filtra en el navegador por fecha y por texto.
-  // Las canceladas tambien vienen (la renta guarda su fecha y brincolin al cancelarse); el modal las
-  // oculta salvo que el cajero marque "Mostrar canceladas".
-  // Es el camino del cajero al resumen de la renta, desde donde puede solicitar la cancelacion.
+  // finalizadas de los ultimos 365 dias. El modal las filtra en el navegador por fecha y por texto.
   const [rentasTodas] = await db.query(
     `SELECT r.id, r.status, DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%Y-%m-%d') AS fecha,
             b.name AS brincolin, c.name AS cliente, c.phone AS telefono
@@ -162,8 +159,8 @@ exports.agenda = async (req, res) => {
       WHERE COALESCE(bk.booking_date, r.cancelled_date) IS NOT NULL
         AND (r.status IN ('agendada', 'entregada', 'en_verificacion') OR COALESCE(bk.booking_date, r.cancelled_date) >= ?)
       ORDER BY COALESCE(bk.booking_date, r.cancelled_date), r.id
-      LIMIT 500`,
-    [sumarDias(hoy, -30)]
+      LIMIT 2000`,
+    [sumarDias(hoy, -365)]
   )
   const rentasModal = rentasTodas.map((r) => ({
     id: r.id,
