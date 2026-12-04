@@ -7,6 +7,7 @@
       cierre   = { puedeEntregar, motivoNoEntregar, puedeRecibir, entregado, entrego, recibido, recibio,
                    limpio, dano, garantia }
       alimentos = { hay, estadoPedido, solicitud, puedeSolicitar, limiteHoras, fueraPlazo }
+      notasAlimentos = nota general de los alimentos (texto, puede venir vacio)
       cancelacion = { puedeSolicitar, pendiente, rechazada, motivo, comentario }   (punto 11: cancelar el evento completo) %>
 <%- include('partials/head', { titulo: 'Evento apartado' }) %>
 <%- include('partials/layout-inicio', { titulo: 'Evento apartado' }) %>
@@ -58,6 +59,7 @@
           <td>
             <% evento.partidas.forEach(a => { %><div><%= a.quantity %> × <%= a.name %></div><% }) %>
             <% if (evento.entrega) { %><div class="small text-muted">Entrega a las <%= evento.entrega %></div><% } %>
+            <% if (notasAlimentos) { %><div class="small"><i class="bi bi-sticky"></i> Nota: <%= notasAlimentos %></div><% } %>
             <div class="fw-semibold"><%= dinero(montos.comida) %></div>
             <% if (alimentos.solicitud && alimentos.solicitud.estado === 'pendiente') { %>
               <span class="badge text-bg-warning"><i class="bi bi-hourglass-split"></i> Cancelación solicitada: espera al administrador</span>

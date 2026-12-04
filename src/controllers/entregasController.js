@@ -56,7 +56,7 @@ async function pantalla(req, res, esPantallaEventos) {
   const filtroTipo = esPantallaEventos ? "o.type = 'evento'" : "o.type <> 'evento'"
 
   const [comandas] = await db.query(
-    `SELECT o.id, o.type, o.customer_name, o.table_number, o.ready_at, o.deliver_at,
+    `SELECT o.id, o.type, o.customer_name, o.table_number, o.ready_at, o.deliver_at, o.notes,
             s.name AS salon, cliente.name AS responsable
        FROM orders o
        LEFT JOIN events e ON e.id = o.event_id
@@ -104,6 +104,7 @@ async function pantalla(req, res, esPantallaEventos) {
     // Solo eventos: hora a la que hay que entregar los alimentos, y si es hoy o mañana
     entregaEvento: c.deliver_at ? formatoFechaHora.format(c.deliver_at) : null,
     diaEntrega: !c.deliver_at ? '' : diaMexico(c.deliver_at) === hoy ? 'Hoy' : diaMexico(c.deliver_at) === manana ? 'Mañana' : '',
+    notas: c.notes || '',
     lista: formatoHora.format(c.ready_at),
     esperaMin: Math.max(0, Math.floor((ahora - c.ready_at.getTime()) / 60000)),
     partidas: items

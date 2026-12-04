@@ -305,7 +305,7 @@ function calcularMontos(rentaCentavos, comidaCentavos, garantiaCentavos) {
 function datosVacios(fecha) {
   return {
     fecha, nombre: '', telefono: '', calle: '', numero: '', colonia: '', ciudad: '', cp: '', referencias: '',
-    brincolines: [], alimentos: 'no', hora: '', cantidades: {},
+    brincolines: [], alimentos: 'no', hora: '', notas: '', cantidades: {},
     pago: 'anticipo', metodo: 'efectivo', recibido: '', folio: ''
   }
 }
@@ -418,6 +418,9 @@ exports.apartar = async (req, res) => {
   const horaTexto = String(body.hora || '').trim()
   // Los campos se llaman cantidad_<id> (planos). Con cantidad[<id>] el parser de Express (qs) arma un
   // ARREGLO cuando los ids son chicos y los ids se pierden.
+  // Nota general para cocina (ej. "las hamburguesas van sin jalapeños"): opcional, solo con alimentos
+  const notas = conAlimentos ? String(body.notas || '').trim() : ''
+  if (notas.length > 200) errores.push('La nota de los alimentos no puede pasar de 200 caracteres.')
   const cantidades = {} // lo capturado, para volver a pintar el formulario
   Object.keys(body).forEach((nombreCampo) => {
     const m = /^cantidad_(\d+)$/.exec(nombreCampo)
@@ -484,7 +487,7 @@ exports.apartar = async (req, res) => {
 
   const datos = {
     fecha, nombre, telefono, calle, numero, colonia, ciudad, cp, referencias,
-    brincolines: elegidos.map(String), alimentos: conAlimentos ? 'si' : 'no', hora: horaTexto, cantidades, pago,
+    brincolines: elegidos.map(String), alimentos: conAlimentos ? 'si' : 'no', hora: horaTexto, notas, cantidades, pago,
     metodo: METODOS.includes(metodo) ? metodo : 'efectivo',
     recibido: String(body.recibido || ''), folio: String(body.folio || '')
   }
@@ -574,8 +577,8 @@ exports.apartar = async (req, res) => {
     // cocina la atiende. No lleva pago propio: se cobra dentro del anticipo / pago del evento.
     if (partidas.length > 0) {
       const [comanda] = await cx.query(
-        "INSERT INTO orders (type, event_id, deliver_at, cashier_id) VALUES ('evento', ?, ?, ?)",
-        [idEvento, entrega, req.user.id]
+        "INSERT INTO orders (type, event_id, deliver_at, notes, cashier_id) VALUES ('evento', ?, ?, ?, ?)",
+        [idEvento, entrega, notas || null, req.user.id]
       )
       for (const partida of partidas) {
         // unit_price guarda el precio de HOY: si manana cambia el platillo, este evento no cambia
@@ -687,7 +690,7 @@ async function cargarEvento(id) {
   )
   // HU-33: pedido de alimentos del evento (una sola comanda tipo 'evento') y su ultima solicitud de cancelacion
   const [pedidos] = await db.query(
-    "SELECT id, status, deliver_at FROM orders WHERE event_id = ? AND type = 'evento' ORDER BY id LIMIT 1",
+    "SELECT id, status, deliver_at, notes FROM orders WHERE event_id = ? AND type = 'evento' ORDER BY id LIMIT 1",
     [id]
   )
   let solAlimentos = []
@@ -820,6 +823,7 @@ exports.verEvento = async (req, res) => {
       garantia: estadoGarantia(evento, m)
     },
     alimentos,
+    notasAlimentos: evento.pedido && evento.pedido.notes ? evento.pedido.notes : '',
     // Punto 11: cancelar el evento completo. Solo mientras siga apartado (no entregado) y sin otra solicitud pendiente
     cancelacion: {
       puedeSolicitar: evento.status === 'apartado' && !(solCan && solCan.status === 'pendiente'),

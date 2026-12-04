@@ -1,7 +1,7 @@
 <%# Apartar un salon (HU-27 y HU-28).
     El controlador (rentaEspaciosController.mostrarApartar / apartar) manda:
       salon        -> el salon elegido en la disponibilidad
-      datos        -> lo capturado (fecha, nombre, telefono, domicilio, brincolines, alimentos, hora, cantidades, pago, metodo, recibido, folio)
+      datos        -> lo capturado (fecha, nombre, telefono, domicilio, brincolines, alimentos, hora, notas, cantidades, pago, metodo, recibido, folio)
       categorias   -> menu agrupado por categoria [{ nombre, platillos: [{ id, name, precio }] }], con el precio de hoy
       errores      -> lista de mensajes (vacia si todo va bien)
       libres       -> brincolines que se pueden elegir ESE dia
@@ -139,6 +139,12 @@
           <% } %>
           <ul class="list-group mb-2" id="resumen-alimentos"></ul>
           <div class="text-end mb-3">Total de alimentos: <strong id="total-alimentos">$0.00</strong></div>
+          <div class="mb-3">
+            <label for="notas" class="form-label">Notas <span class="text-muted fw-normal">(opcional)</span></label>
+            <input type="text" class="form-control" id="notas" name="notas" maxlength="200" autocomplete="off"
+                   value="<%= datos.notas || '' %>" placeholder="Ej. las hamburguesas irán sin jalapeños">
+            <div class="form-text">Nota general para cocina: aplica a todo el pedido de alimentos. Máximo 200 caracteres.</div>
+          </div>
         </div>
 
         <%# ---------- PAGO (HU-27) ---------- %>

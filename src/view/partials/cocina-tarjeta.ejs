@@ -40,6 +40,10 @@
     <% }) %>
   </ul>
 
+  <% if (c.notas) { %>
+    <div class="alert alert-warning py-2 small mb-2"><i class="bi bi-sticky-fill"></i> <strong>Nota:</strong> <%= c.notas %></div>
+  <% } %>
+
   <% if (c.conSolicitud) { %>
     <div class="alert alert-danger py-2 small mb-2">
       <i class="bi bi-exclamation-triangle-fill"></i> Cancelación solicitada: no la prepares hasta que el administrador responda.

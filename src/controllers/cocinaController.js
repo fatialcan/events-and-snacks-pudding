@@ -48,7 +48,7 @@ function diaMexico(momento) {
 //   parametros: valores de los ? del filtro
 async function cargarComandas(user, filtro, parametros, orden) {
   const [comandas] = await db.query(
-    `SELECT o.id, o.type, o.customer_name, o.table_number, o.deliver_at, o.status,
+    `SELECT o.id, o.type, o.customer_name, o.table_number, o.deliver_at, o.notes, o.status,
             o.created_at, o.started_at, o.cook_id, cocinero.name AS cocinero,
             s.name AS salon, cliente.name AS responsable,
             (SELECT COUNT(*) FROM approval_requests ar
@@ -123,6 +123,7 @@ async function cargarComandas(user, filtro, parametros, orden) {
       mia: c.cook_id === user.id || Number(c.en_equipo) === 1,
       // Con una solicitud de cancelacion pendiente cocina NO debe empezarla (ver iniciar)
       conSolicitud: Number(c.solicitudes_pendientes) > 0,
+      notas: c.notes || '',
       partidas: items
         .filter((i) => i.order_id === c.id)
         .map((i) => ({
