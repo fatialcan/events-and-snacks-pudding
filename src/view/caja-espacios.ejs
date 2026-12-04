@@ -168,6 +168,10 @@
           </div>
           <button type="button" class="btn btn-outline-secondary f-hoy">Hoy</button>
           <button type="button" class="btn btn-outline-secondary f-todas">Todas las fechas</button>
+          <div class="form-check form-switch mb-2 ms-2">
+            <input class="form-check-input f-canceladas" type="checkbox" id="ver-canceladas-eventos">
+            <label class="form-check-label small" for="ver-canceladas-eventos">Mostrar canceladas</label>
+          </div>
           <small class="text-muted ms-auto f-resumen"></small>
         </div>
 
@@ -178,7 +182,7 @@
             </thead>
             <tbody>
               <% eventosModal.forEach(e => { %>
-                <tr class="f-fila" data-fecha="<%= e.fecha %>" data-siempre="<%= e.sinRecibir ? '1' : '0' %>"
+                <tr class="f-fila" data-fecha="<%= e.fecha %>" data-siempre="<%= e.sinRecibir ? '1' : '0' %>" data-cancelada="<%= e.cancelado ? '1' : '0' %>"
                     data-buscar="<%= ('#' + String(e.id).padStart(6, '0') + ' ' + e.id + ' ' + e.salon + ' ' + e.responsable).toLowerCase() %>">
                   <td class="fw-bold text-nowrap">#<%= String(e.id).padStart(6, '0') %></td>
                   <td class="text-nowrap"><%= e.fechaTexto %></td>
@@ -199,8 +203,6 @@
         </div>
       </div>
       <div class="modal-footer">
-        <small class="text-muted me-auto">Desde aquí entregas y recibes el salón.</small>
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
       </div>
     </div>
   </div>
@@ -307,28 +309,34 @@
     const fecha = barra.querySelector('.f-fecha')
     const vacio = modal.querySelector('.f-vacio')
     const resumen = barra.querySelector('.f-resumen')
+    const canceladas = barra.querySelector('.f-canceladas') // solo existe en el modal Eventos
+
+    // Los eventos cancelados solo se muestran si se marca "Mostrar canceladas"
+    const mostrarCanceladas = () => Boolean(canceladas && canceladas.checked)
+    const cuentan = f => mostrarCanceladas() || f.dataset.cancelada !== '1'
 
     function aplicar() {
       const t = texto.value.trim().toLowerCase()
       let visibles = 0
       filas.forEach(f => {
         const coincideTexto = !t || f.dataset.buscar.includes(t)
-        const coincideFecha = !fecha.value || f.dataset.fecha === fecha.value || f.dataset.siempre === '1'
-        const ver = coincideTexto && coincideFecha
+        const coincideFecha = !fecha.value || f.dataset.fecha === fecha.value || (f.dataset.siempre === '1' && f.dataset.cancelada !== '1')
+        const ver = cuentan(f) && coincideTexto && coincideFecha
         f.classList.toggle('d-none', !ver)
         if (ver) visibles++
       })
       vacio.classList.toggle('d-none', visibles > 0)
-      resumen.textContent = visibles + ' de ' + filas.length
+      resumen.textContent = visibles + ' de ' + filas.filter(cuentan).length
     }
 
     texto.addEventListener('input', aplicar)
     fecha.addEventListener('change', aplicar)
+    if (canceladas) canceladas.addEventListener('change', aplicar)
     barra.querySelector('.f-hoy').addEventListener('click', () => { fecha.value = HOY; aplicar() })
     barra.querySelector('.f-todas').addEventListener('click', () => { fecha.value = ''; aplicar() })
 
     // Al abrir el modal, la fecha inicial es la que se esta viendo en la disponibilidad (Eventos) o ninguna (Saldos)
-    modal.addEventListener('show.bs.modal', () => { fecha.value = barra.dataset.fechaInicial; texto.value = ''; aplicar() })
+    modal.addEventListener('show.bs.modal', () => { fecha.value = barra.dataset.fechaInicial; texto.value = ''; if (canceladas) canceladas.checked = false; aplicar() })
     aplicar()
   })
 

@@ -15,6 +15,15 @@ const ETIQUETAS_ESTADO = {
   cancelada: 'Cancelada'
 }
 
+// Color del distintivo de cada estado (clases de Bootstrap, las mismas que usan Rentas y Eventos)
+const CLASES_ESTADO = {
+  pendiente: 'secondary',
+  en_preparacion: 'warning',
+  lista: 'info',
+  entregada: 'success',
+  cancelada: 'danger'
+}
+
 // DINERO EN CENTAVOS: 0.1 + 0.2 no es 0.3 en JavaScript. Todas las sumas se hacen con
 // enteros (centavos) y solo se convierte a pesos al guardar o mostrar.
 const aCentavos = (valor) => Math.round(Number(valor) * 100)
@@ -109,7 +118,8 @@ exports.mostrar = async (req, res) => {
   const categorias = [...new Map(menu.map((p) => [p.categoria_id, p.categoria])).entries()]
     .map(([id, nombre]) => ({ id, nombre }))
 
-  // Ultimas ventas de este cajero (para reimprimir el ticket). El total NO esta guardado
+  // Ventas de este cajero de los ultimos 30 dias (para reimprimir el ticket o solicitar su cancelacion).
+  // El modal las filtra en el navegador por fecha y por texto. El total NO esta guardado
   // en orders: se calcula sumando partidas + toppings (por eso las subconsultas).
   const [ventas] = await db.query(
     `SELECT o.id, o.type, o.table_number, o.customer_name, o.status, o.created_at,
@@ -124,23 +134,32 @@ exports.mostrar = async (req, res) => {
                FROM order_items oi WHERE oi.order_id = o.id) AS total
        FROM orders o
       WHERE o.cashier_id = ? AND o.type IN ('aqui', 'llevar')
+        AND o.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
       ORDER BY o.id DESC
-      LIMIT 8`,
+      LIMIT 500`,
     [req.user.id]
   )
+  // Dia de la venta en hora de Mexico (AAAA-MM-DD), para el filtro de fecha del modal
+  const diaMexico = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' })
   const ultimas = ventas.map((v) => ({
     id: v.id,
+    dia: diaMexico.format(v.created_at),
     hora: formatoFecha.format(v.created_at),
     destino: v.type === 'aqui' ? 'Mesa ' + v.table_number : 'Para llevar',
     cliente: v.customer_name,
     total: formatoDinero.format(Number(v.total)),
     estado: ETIQUETAS_ESTADO[v.status],
+    claseEstado: CLASES_ESTADO[v.status] || 'secondary',
+    cancelada: v.status === 'cancelada',
     solicitud: v.solicitud_estado,
     comentario: v.solicitud_comentario,
     puedeCancelar: v.status === 'pendiente' && v.solicitud_estado !== 'pendiente'
   }))
 
-  res.render('comida-rapida', { platillos: menu, categorias, ultimas })
+  res.render('comida-rapida', {
+    platillos: menu, categorias, ultimas, hoy,
+    ventasDelDia: ultimas.filter((v) => v.dia === hoy && !v.cancelada).length
+  })
 }
 
 

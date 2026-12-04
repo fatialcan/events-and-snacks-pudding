@@ -18,7 +18,8 @@
         <input type="search" id="buscar" class="form-control" placeholder="Buscar platillo">
       </div>
       <button type="button" class="btn btn-outline-secondary ms-auto" data-bs-toggle="modal" data-bs-target="#modal-ultimas">
-        <i class="bi bi-receipt"></i> Mis últimas ventas
+        <i class="bi bi-receipt"></i> Ventas
+        <% if (ventasDelDia > 0) { %><span class="badge text-bg-secondary ms-1"><%= ventasDelDia %></span><% } %>
       </button>
     </div>
 
@@ -204,38 +205,58 @@
   </div>
 </div>
 
-<%# =============== Modal: ultimas ventas del cajero =============== %>
+<%# =============== Modal: ventas del cajero =============== %>
+<%# Se filtra en el navegador: por texto y por fecha de la venta (igual que Rentas en brincolines y Eventos en salones).
+    Por defecto muestra las de hoy. Desde aqui se reimprime el ticket o se solicita la cancelacion. %>
 <div class="modal fade" id="modal-ultimas" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-receipt"></i> Mis últimas ventas</h5>
+        <h5 class="modal-title"><i class="bi bi-receipt"></i> Ventas</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3" id="filtro-ventas">
+          <div class="input-group" style="max-width: 320px;">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control f-texto" placeholder="Buscar folio, cliente o mesa…" autocomplete="off">
+          </div>
+          <div>
+            <label class="form-label small mb-0">Fecha de la venta</label>
+            <input type="date" class="form-control f-fecha">
+          </div>
+          <button type="button" class="btn btn-outline-secondary f-hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary f-todas">Todas las fechas</button>
+          <div class="form-check form-switch mb-2 ms-2">
+            <input class="form-check-input f-canceladas" type="checkbox" id="ver-canceladas-ventas">
+            <label class="form-check-label small" for="ver-canceladas-ventas">Mostrar canceladas</label>
+          </div>
+          <small class="text-muted ms-auto f-resumen"></small>
+        </div>
+
         <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0">
-            <thead><tr><th>Folio</th><th>Fecha</th><th>Pedido</th><th>Cliente</th><th class="text-end">Total</th><th>Estado</th><th></th></tr></thead>
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr><th>Folio</th><th>Fecha</th><th>Pedido</th><th>Cliente</th><th class="text-end">Total</th><th>Estado</th><th class="text-center">Acción</th></tr>
+            </thead>
             <tbody>
-              <% if (ultimas.length === 0) { %>
-                <tr><td colspan="7" class="text-center text-muted py-3">Todavía no registras ventas</td></tr>
-              <% } %>
               <% ultimas.forEach(v => { %>
-                <tr>
-                  <td>#<%= String(v.id).padStart(6, '0') %></td>
+                <tr class="f-fila" data-fecha="<%= v.dia %>" data-cancelada="<%= v.cancelada ? '1' : '0' %>"
+                    data-buscar="<%= ('#' + String(v.id).padStart(6, '0') + ' ' + v.id + ' ' + v.destino + ' ' + v.cliente).toLowerCase() %>">
+                  <td class="fw-bold text-nowrap">#<%= String(v.id).padStart(6, '0') %></td>
                   <td><%= v.hora %></td>
                   <td><%= v.destino %></td>
                   <td><%= v.cliente %></td>
                   <td class="text-end"><%= v.total %></td>
                   <td>
-                    <span class="badge badge-rol"><%= v.estado %></span>
+                    <span class="badge text-bg-<%= v.claseEstado %>"><%= v.estado %></span>
                     <% if (v.solicitud === 'pendiente') { %>
                       <div class="small text-warning-emphasis mt-1"><i class="bi bi-hourglass-split"></i> Cancelación solicitada</div>
                     <% } else if (v.solicitud === 'rechazada') { %>
                       <div class="small text-danger mt-1"><i class="bi bi-x-circle"></i> Cancelación rechazada<%= v.comentario ? ': ' + v.comentario : '' %></div>
                     <% } %>
                   </td>
-                  <td class="text-end">
+                  <td class="text-center text-nowrap">
                     <a href="/comandas/<%= v.id %>/ticket.pdf" target="_blank" class="btn btn-sm btn-outline-primary">
                       <i class="bi bi-file-earmark-pdf"></i> Ticket
                     </a>
@@ -248,9 +269,12 @@
                   </td>
                 </tr>
               <% }) %>
+              <tr class="f-vacio d-none"><td colspan="7" class="text-center text-muted py-4">No hay ventas con ese filtro</td></tr>
             </tbody>
           </table>
         </div>
+      </div>
+      <div class="modal-footer justify-content-between">
       </div>
     </div>
   </div>
@@ -571,6 +595,45 @@
       }).then(r => { if (r.isConfirmed) window.location.href = enlace.href })
     })
   })
+
+  // Modal "Mis últimas ventas": filtro por texto y por fecha, en el navegador (igual que Rentas y Eventos).
+  // Sin distinguir mayusculas ni acentos.
+  const HOY = <%- JSON.stringify(hoy) %>
+  ;(() => {
+    const limpiarTexto = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+    const barra = document.getElementById('filtro-ventas')
+    const modal = document.getElementById('modal-ultimas')
+    const filas = Array.from(modal.querySelectorAll('.f-fila'))
+    const texto = barra.querySelector('.f-texto')
+    const fecha = barra.querySelector('.f-fecha')
+    const vacio = modal.querySelector('.f-vacio')
+    const resumen = barra.querySelector('.f-resumen')
+    const canceladas = barra.querySelector('.f-canceladas')
+
+    function aplicar() {
+      const t = limpiarTexto(texto.value)
+      let visibles = 0
+      // Las canceladas solo se muestran si se marca "Mostrar canceladas"
+      const posibles = filas.filter(f => canceladas.checked || f.dataset.cancelada !== '1')
+      filas.forEach(f => {
+        const ver = (canceladas.checked || f.dataset.cancelada !== '1')
+          && (!t || limpiarTexto(f.dataset.buscar).includes(t)) && (!fecha.value || f.dataset.fecha === fecha.value)
+        f.classList.toggle('d-none', !ver)
+        if (ver) visibles++
+      })
+      vacio.classList.toggle('d-none', visibles > 0)
+      resumen.textContent = visibles + ' de ' + posibles.length
+    }
+
+    texto.addEventListener('input', aplicar)
+    fecha.addEventListener('change', aplicar)
+    canceladas.addEventListener('change', aplicar)
+    barra.querySelector('.f-hoy').addEventListener('click', () => { fecha.value = HOY; aplicar() })
+    barra.querySelector('.f-todas').addEventListener('click', () => { fecha.value = ''; aplicar() })
+    // Al abrir el modal arranca en las ventas de hoy
+    modal.addEventListener('show.bs.modal', () => { fecha.value = HOY; texto.value = ''; canceladas.checked = false; aplicar() })
+    aplicar()
+  })()
 
   dibujarCarrito()
 </script>

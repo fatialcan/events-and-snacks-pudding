@@ -314,7 +314,14 @@ exports.aprobar = async (req, res) => {
 
     // ---- Cancelar y liberar la fecha ----
     if (esRenta) {
-      await cx.query("UPDATE bouncer_rentals SET status = 'cancelada' WHERE id = ?", [objetoId])
+      // Antes de borrar la reserva, la renta guarda el brincolin y la fecha que tenia (para el historico)
+      await cx.query(
+        `UPDATE bouncer_rentals r
+           JOIN bouncer_bookings bk ON bk.rental_id = r.id
+            SET r.status = 'cancelada', r.cancelled_bouncer_id = bk.bouncer_id, r.cancelled_date = bk.booking_date
+          WHERE r.id = ?`,
+        [objetoId]
+      )
       await cx.query('DELETE FROM bouncer_bookings WHERE rental_id = ?', [objetoId])
     } else {
       await cx.query("UPDATE events SET status = 'cancelado' WHERE id = ?", [objetoId])

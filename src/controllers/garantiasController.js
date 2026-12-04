@@ -760,7 +760,11 @@ exports.atenderAfectada = async (req, res) => {
 
     if (esReembolso) {
       // La renta se cancela y la fecha vuelve a quedar libre en la agenda
-      await cx.query("UPDATE bouncer_rentals SET status = 'cancelada' WHERE id = ?", [rentaId])
+      // La renta guarda el brincolin y la fecha que tenia (para el historico) antes de borrar la reserva
+      await cx.query(
+        "UPDATE bouncer_rentals SET status = 'cancelada', cancelled_bouncer_id = ?, cancelled_date = ? WHERE id = ?",
+        [reserva.bouncer_id, reserva.fecha, rentaId]
+      )
       await cx.query('DELETE FROM bouncer_bookings WHERE id = ?', [reserva.id])
     } else {
       await cx.query(

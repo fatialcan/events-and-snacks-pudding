@@ -265,11 +265,15 @@ CREATE TABLE bouncer_rentals (
   verification_result  ENUM('funciona','danado') NULL,
   verified_by          INT UNSIGNED NULL,
   verified_at          DATETIME NULL,
+  -- SPRINT 8: al cancelar la renta se borra su reserva (la fecha queda libre); aqui queda lo que tenia, para el historico
+  cancelled_bouncer_id INT UNSIGNED NULL,
+  cancelled_date       DATE NULL,
   created_by           INT UNSIGNED NOT NULL,
   created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_rentals_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
   CONSTRAINT fk_rentals_receiver FOREIGN KEY (received_by) REFERENCES users(id),
   CONSTRAINT fk_rentals_verifier FOREIGN KEY (verified_by) REFERENCES users(id),
+  CONSTRAINT fk_rentals_cancelled_bouncer FOREIGN KEY (cancelled_bouncer_id) REFERENCES bouncers(id),
   CONSTRAINT fk_rentals_creator  FOREIGN KEY (created_by)  REFERENCES users(id)
 );
 

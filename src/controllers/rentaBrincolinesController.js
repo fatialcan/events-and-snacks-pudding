@@ -25,6 +25,21 @@ function sumarDias(texto, dias) {
   return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10)
 }
 
+// '2026-12-05' -> '05/12/2026'
+function etiquetaCorta(texto) {
+  const [anio, mes, dia] = texto.split('-')
+  return dia + '/' + mes + '/' + anio
+}
+
+// Estado de una renta para mostrarlo en el modal "Rentas"
+const ESTADOS_RENTA = {
+  agendada: { texto: 'Agendada', clase: 'secondary' },
+  entregada: { texto: 'Entregada', clase: 'info' },
+  en_verificacion: { texto: 'En verificación', clase: 'warning' },
+  finalizada: { texto: 'Finalizada', clase: 'success' },
+  cancelada: { texto: 'Cancelada', clase: 'danger' }
+}
+
 // '2026-11-12' -> 'jueves, 12 de noviembre de 2026'
 function etiquetaLarga(texto) {
   const [anio, mes, dia] = texto.split('-').map(Number)
@@ -132,7 +147,40 @@ exports.agenda = async (req, res) => {
   }))
   const sinCategoria = visibles.filter((b) => !b.category_id).length
 
+  // Rentas para el modal "Rentas": las que siguen vigentes (agendadas, entregadas o en verificacion) y las
+  // finalizadas de los ultimos 30 dias. El modal las filtra en el navegador por fecha y por texto.
+  // Las canceladas tambien vienen (la renta guarda su fecha y brincolin al cancelarse); el modal las
+  // oculta salvo que el cajero marque "Mostrar canceladas".
+  // Es el camino del cajero al resumen de la renta, desde donde puede solicitar la cancelacion.
+  const [rentasTodas] = await db.query(
+    `SELECT r.id, r.status, DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%Y-%m-%d') AS fecha,
+            b.name AS brincolin, c.name AS cliente, c.phone AS telefono
+       FROM bouncer_rentals r
+       LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+       JOIN bouncers b          ON b.id = COALESCE(bk.bouncer_id, r.cancelled_bouncer_id)
+       JOIN customers c         ON c.id = r.customer_id
+      WHERE COALESCE(bk.booking_date, r.cancelled_date) IS NOT NULL
+        AND (r.status IN ('agendada', 'entregada', 'en_verificacion') OR COALESCE(bk.booking_date, r.cancelled_date) >= ?)
+      ORDER BY COALESCE(bk.booking_date, r.cancelled_date), r.id
+      LIMIT 500`,
+    [sumarDias(hoy, -30)]
+  )
+  const rentasModal = rentasTodas.map((r) => ({
+    id: r.id,
+    brincolin: r.brincolin,
+    cliente: r.cliente,
+    telefono: r.telefono,
+    estado: (ESTADOS_RENTA[r.status] || { texto: r.status }).texto,
+    clase: (ESTADOS_RENTA[r.status] || { clase: 'secondary' }).clase,
+    cancelada: r.status === 'cancelada',
+    fecha: r.fecha, // AAAA-MM-DD, para filtrar
+    fechaTexto: etiquetaCorta(r.fecha)
+  }))
+
   res.render('caja-brincolines', {
+    rentasModal,
+    rentasDelDia: rentasModal.filter((r) => r.fecha === fecha && !r.cancelada).length,
+    hoy,
     fecha,
     fechaTexto: etiquetaLarga(fecha),
     esHoy: fecha === hoy,
@@ -394,13 +442,14 @@ async function cargarRenta(id) {
   const [filas] = await db.query(
     `SELECT r.id, r.status, r.delivery_address, r.price, r.deposit_amount, r.created_at,
             c.name AS cliente, c.phone AS telefono,
-            bk.booking_date, DATE_FORMAT(bk.booking_date, '%Y-%m-%d') AS fecha,
+            COALESCE(bk.booking_date, r.cancelled_date) AS booking_date,
+            DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%Y-%m-%d') AS fecha,
             b.name AS brincolin, b.measures, b.motors, b.install_requirements,
             u.name AS cajero
        FROM bouncer_rentals r
        JOIN customers c ON c.id = r.customer_id
        LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
-       LEFT JOIN bouncers b ON b.id = bk.bouncer_id
+       LEFT JOIN bouncers b ON b.id = COALESCE(bk.bouncer_id, r.cancelled_bouncer_id)
        JOIN users u ON u.id = r.created_by
       WHERE r.id = ?`,
     [id]

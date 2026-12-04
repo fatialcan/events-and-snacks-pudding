@@ -46,6 +46,14 @@
       </div>
     <% } %>
 
+    <%# Rentas hechas: abre el modal con buscador y filtro por fecha. Desde ahi se entra a la renta (contrato y cancelacion) %>
+    <div>
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-rentas">
+        <i class="bi bi-calendar-event"></i> Rentas
+        <% if (rentasDelDia > 0) { %><span class="badge text-bg-secondary ms-1"><%= rentasDelDia %></span><% } %>
+      </button>
+    </div>
+
     <div class="ms-auto text-end">
       <div class="fw-semibold text-capitalize"><%= fechaTexto %></div>
       <small class="text-muted"><%= resumen.libres %> libre(s) de <%= resumen.total %> brincolín(es)</small>
@@ -129,6 +137,64 @@
   <% }) %>
 </div>
 
+<%# ---------- MODAL: RENTAS: camino al resumen de la renta (contrato y solicitud de cancelacion) ----------
+     Se filtra en el navegador: por texto y por fecha de la renta. Por defecto muestra la fecha que se esta viendo. %>
+<div class="modal fade" id="modal-rentas" tabindex="-1" aria-labelledby="titulo-modal-rentas" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="titulo-modal-rentas"><i class="bi bi-calendar-event"></i> Rentas</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3" id="filtro-rentas" data-fecha-inicial="<%= fecha %>">
+          <div class="input-group" style="max-width: 320px;">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control f-texto" placeholder="Buscar folio, brincolín o cliente…" autocomplete="off">
+          </div>
+          <div>
+            <label class="form-label small mb-0">Fecha de la renta</label>
+            <input type="date" class="form-control f-fecha">
+          </div>
+          <button type="button" class="btn btn-outline-secondary f-hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary f-todas">Todas las fechas</button>
+          <div class="form-check form-switch mb-2 ms-2">
+            <input class="form-check-input f-canceladas" type="checkbox" id="ver-canceladas-rentas">
+            <label class="form-check-label small" for="ver-canceladas-rentas">Mostrar canceladas</label>
+          </div>
+          <small class="text-muted ms-auto f-resumen"></small>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr><th>Renta</th><th>Fecha</th><th>Brincolín</th><th>Cliente</th><th>Estado</th><th class="text-center">Acción</th></tr>
+            </thead>
+            <tbody>
+              <% rentasModal.forEach(r => { %>
+                <tr class="f-fila" data-fecha="<%= r.fecha %>" data-cancelada="<%= r.cancelada ? '1' : '0' %>"
+                    data-buscar="<%= ('#' + String(r.id).padStart(6, '0') + ' ' + r.id + ' ' + r.brincolin + ' ' + r.cliente).toLowerCase() %>">
+                  <td class="fw-bold text-nowrap">#<%= String(r.id).padStart(6, '0') %></td>
+                  <td class="text-nowrap"><%= r.fechaTexto %></td>
+                  <td><%= r.brincolin %></td>
+                  <td><div class="fw-semibold"><%= r.cliente %></div><div class="small text-muted"><%= r.telefono %></div></td>
+                  <td class="text-nowrap"><span class="badge text-bg-<%= r.clase %>"><%= r.estado %></span></td>
+                  <td class="text-center text-nowrap">
+                    <a href="/caja/brincolines/rentas/<%= r.id %>" class="btn btn-sm btn-primary"><i class="bi bi-eye"></i> Ver</a>
+                  </td>
+                </tr>
+              <% }) %>
+              <tr class="f-vacio d-none"><td colspan="6" class="text-center text-muted py-4">No hay rentas con ese filtro</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+      </div>
+    </div>
+  </div>
+</div>
+
 <%- include('partials/layout-fin') %>
 <script src="/js/visor-foto.js"></script>
 <script>
@@ -175,6 +241,43 @@
     })
   })
   if (buscador) buscador.addEventListener('input', aplicarFiltros)
+
+  // Modal "Rentas": filtro por texto y por fecha, en el navegador (igual que el modal Eventos de salones)
+  const HOY = <%- JSON.stringify(hoy) %>
+  ;(() => {
+    const barra = document.getElementById('filtro-rentas')
+    const modal = document.getElementById('modal-rentas')
+    const filas = Array.from(modal.querySelectorAll('.f-fila'))
+    const texto = barra.querySelector('.f-texto')
+    const fecha = barra.querySelector('.f-fecha')
+    const vacio = modal.querySelector('.f-vacio')
+    const resumen = barra.querySelector('.f-resumen')
+    const canceladas = barra.querySelector('.f-canceladas')
+
+    function aplicar() {
+      const t = limpiar(texto.value)
+      let visibles = 0
+      // Las canceladas solo se muestran si se marca "Mostrar canceladas"
+      const posibles = filas.filter(f => canceladas.checked || f.dataset.cancelada !== '1')
+      filas.forEach(f => {
+        const ver = (canceladas.checked || f.dataset.cancelada !== '1')
+          && (!t || limpiar(f.dataset.buscar).includes(t)) && (!fecha.value || f.dataset.fecha === fecha.value)
+        f.classList.toggle('d-none', !ver)
+        if (ver) visibles++
+      })
+      vacio.classList.toggle('d-none', visibles > 0)
+      resumen.textContent = visibles + ' de ' + posibles.length
+    }
+
+    texto.addEventListener('input', aplicar)
+    fecha.addEventListener('change', aplicar)
+    canceladas.addEventListener('change', aplicar)
+    barra.querySelector('.f-hoy').addEventListener('click', () => { fecha.value = HOY; aplicar() })
+    barra.querySelector('.f-todas').addEventListener('click', () => { fecha.value = ''; aplicar() })
+    // Al abrir el modal, la fecha inicial es la que se esta viendo en la agenda
+    modal.addEventListener('show.bs.modal', () => { fecha.value = barra.dataset.fechaInicial; texto.value = ''; canceladas.checked = false; aplicar() })
+    aplicar()
+  })()
 
   <% if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })

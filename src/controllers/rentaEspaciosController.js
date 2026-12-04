@@ -168,7 +168,7 @@ exports.agenda = async (req, res) => {
        FROM events e
        JOIN spaces s    ON s.id = e.space_id
        JOIN customers c ON c.id = e.customer_id
-      WHERE e.status <> 'cancelado' AND (e.status IN ('apartado', 'en_curso') OR e.event_date >= ?)
+      WHERE e.status IN ('apartado', 'en_curso') OR e.event_date >= ?
       ORDER BY e.event_date, s.capacity, e.id
       LIMIT 500`,
     [sumarDias(hoy, -30)]
@@ -182,6 +182,7 @@ exports.agenda = async (req, res) => {
     clase: ESTADOS_EVENTO[e.status].clase,
     fecha: e.fecha, // AAAA-MM-DD, para filtrar
     fechaTexto: etiquetaCorta(e.fecha),
+    cancelado: e.status === 'cancelado', // el modal los oculta salvo que se marque "Mostrar canceladas"
     sinRecibir: e.status === 'en_curso' && e.fecha < hoy // se entrego y nadie lo ha recibido: siempre se muestra
   }))
   const saldosLista = (await eventosConSaldo(db, hoy)).map((e) => ({
@@ -209,7 +210,7 @@ exports.agenda = async (req, res) => {
     saldosPendientes: saldosLista.length,
     eventosModal,
     // Cuantos eventos corresponden a la fecha que se esta viendo (mas los que faltan por recibir): numero del boton
-    eventosDelDia: eventosModal.filter((e) => e.fecha === fecha || e.sinRecibir).length,
+    eventosDelDia: eventosModal.filter((e) => !e.cancelado && (e.fecha === fecha || e.sinRecibir)).length,
     saldosLista,
     // El cajero ve los libres y los que no tienen brincolines ese dia (con su aviso, sin boton de apartar)
     salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre' || s.estado === 'sin_brincolines') : salones,
