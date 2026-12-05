@@ -53,10 +53,10 @@ router.post('/usuarios/:id/activar', soloAdmin, usersController.activar)
 
 // Menu: solo administrador
 router.get('/menu', soloAdmin, menuController.listar)
-router.get('/menu/agregar', soloAdmin, subirFoto, menuController.mostrarAgregar)
-router.post('/menu/agregar', soloAdmin, menuController.agregar)
-router.get('/menu/editar/:id', soloAdmin, subirFoto, menuController.mostrarEditar)
-router.post('/menu/editar/:id', soloAdmin, menuController.actualizar)
+router.get('/menu/agregar', soloAdmin, menuController.mostrarAgregar)
+router.post('/menu/agregar', soloAdmin, subirFoto, menuController.agregar)
+router.get('/menu/editar/:id', soloAdmin, menuController.mostrarEditar)
+router.post('/menu/editar/:id', soloAdmin, subirFoto, menuController.actualizar)
 router.post('/menu/:id/desactivar', soloAdmin, menuController.desactivar)
 router.post('/menu/:id/activar', soloAdmin, menuController.activar)
 
@@ -194,6 +194,11 @@ router.get('/caja/espacios/eventos/:id/contrato.pdf', cajaEspacios, rentaEspacio
 router.post('/caja/espacios/eventos/:id/cancelar', cajaEspacios, cancelacionesController.solicitarEvento)
 router.get('/caja/espacios/:id/apartar', cajaEspaciosAbierta, rentaEspaciosController.mostrarApartar)
 router.post('/caja/espacios/:id/apartar', cajaEspacios, rentaEspaciosController.apartar)
+
+router.get('/espacios/categorias', soloAdmin, espaciosController.categorias)
+router.post('/espacios/categorias/agregar', soloAdmin, espaciosController.agregarCategoria)
+router.post('/espacios/categorias/:id/editar', soloAdmin, espaciosController.editarCategoria)
+router.post('/espacios/categorias/:id/eliminar', soloAdmin, espaciosController.eliminarCategoria)
 
 
 module.exports = router

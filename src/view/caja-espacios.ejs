@@ -92,7 +92,7 @@
 
 <div class="brincolin-grid">
   <% salones.forEach(s => { %>
-    <div class="salon-item" data-nombre="<%= s.name.toLowerCase() %>">
+    <div class="salon-item" data-nombre="<%= s.name.toLowerCase() %>" data-cat="<%= s.categoria %>">
       <div class="brincolin-card <%= (s.estado === 'libre' || s.estado === 'sin_brincolines') ? '' : 'brincolin-card--baja' %>">
 
         <div class="brincolin-card__foto">
@@ -281,23 +281,38 @@
     campo.addEventListener('change', () => { if (formAgenda.fecha.value) formAgenda.submit() })
   })
 
-  // Buscador de salones por nombre (sin distinguir mayusculas ni acentos): oculta o muestra tarjetas
+  // Filtros de los salones, los dos en el navegador y combinados: categoria (barra lateral) y nombre
+  // (buscador de la tarjeta blanca). Sin distinguir mayusculas ni acentos; solo muestran u ocultan tarjetas.
   const buscarSalon = document.getElementById('buscar-salon')
-  if (buscarSalon) {
-    const tarjetasSalon = Array.from(document.querySelectorAll('.salon-item'))
-    const avisoSalon = document.getElementById('sin-coincidencias-salon')
-    const limpiar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-    buscarSalon.addEventListener('input', () => {
-      const q = limpiar(buscarSalon.value)
-      let visibles = 0
-      tarjetasSalon.forEach(t => {
-        const ver = !q || limpiar(t.dataset.nombre).includes(q)
-        t.style.display = ver ? '' : 'none'
-        if (ver) visibles++
-      })
-      avisoSalon.hidden = visibles > 0
+  const botonesCat = document.querySelectorAll('#categorias-salon [data-cat]')
+  const tarjetasSalon = Array.from(document.querySelectorAll('.salon-item'))
+  const avisoSalon = document.getElementById('sin-coincidencias-salon')
+  const textoAvisoSalon = avisoSalon.querySelector('p')
+  let categoriaActiva = '0'
+  const limpiar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+
+  function aplicarFiltrosSalon() {
+    const q = buscarSalon ? limpiar(buscarSalon.value) : ''
+    let visibles = 0
+    tarjetasSalon.forEach(t => {
+      const coincideCat = categoriaActiva === '0' || t.dataset.cat === categoriaActiva
+      const ver = coincideCat && (!q || limpiar(t.dataset.nombre).includes(q))
+      t.style.display = ver ? '' : 'none'
+      if (ver) visibles++
     })
+    textoAvisoSalon.textContent = q ? 'Ningún salón coincide con tu búsqueda.' : 'No hay salones en esta categoría para esta fecha.'
+    avisoSalon.hidden = visibles > 0 || tarjetasSalon.length === 0
   }
+
+  botonesCat.forEach(boton => {
+    boton.addEventListener('click', () => {
+      botonesCat.forEach(b => b.classList.remove('active'))
+      boton.classList.add('active')
+      categoriaActiva = boton.dataset.cat
+      aplicarFiltrosSalon()
+    })
+  })
+  if (buscarSalon) buscarSalon.addEventListener('input', aplicarFiltrosSalon)
 
   // Filtros de los modales Eventos y Saldos pendientes: por texto y por fecha del evento, en el navegador.
   // Con fecha elegida se muestran los eventos de ese dia (y los marcados "siempre", que faltan por recibir).

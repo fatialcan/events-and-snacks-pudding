@@ -138,6 +138,14 @@ CREATE TABLE customers (
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE space_categories (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(50) NOT NULL UNIQUE,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO space_categories (name) VALUES ('Chico'), ('Mediano'), ('Grande'), ('Sin brincolines');
+
 -- Salones: chico (30), mediano (60), grande (100)          
 CREATE TABLE spaces (
   id                 TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -148,9 +156,11 @@ CREATE TABLE spaces (
   included_bouncers  TINYINT UNSIGNED NOT NULL,          -- chico/mediano 1, grande 2
   furniture          VARCHAR(255) NOT NULL,              -- mesas, sillas, manteles, bocina
   image              VARCHAR(255) NULL,                  -- nombre del archivo de la foto (opcional)
+  category_id        INT UNSIGNED NULL,                  -- categoria (opcional); NULL = sin categoria
   active             TINYINT(1) NOT NULL DEFAULT 1,
   CONSTRAINT chk_spaces_price CHECK (price >= 0),
-  CONSTRAINT chk_spaces_deposit CHECK (deposit_amount >= 0)
+  CONSTRAINT chk_spaces_deposit CHECK (deposit_amount >= 0),
+  CONSTRAINT fk_spaces_categoria FOREIGN KEY (category_id) REFERENCES space_categories(id) ON DELETE SET NULL
 );
 
 -- Eventos en salon. UNIQUE(space_id, event_date): un evento por salon por dia

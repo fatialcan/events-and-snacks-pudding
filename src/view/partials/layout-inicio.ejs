@@ -6,12 +6,15 @@
       - Rutas /caja/...: la barra superior muestra las pestañas de area (Comida rapida,
         Brincolines, Salon de eventos) a las que el usuario tiene acceso.
       - Solo /caja/comida-rapida: ademas, la barra lateral muestra las categorias de platillos.
-      - Solo /caja/brincolines: la barra lateral muestra las categorias de brincolines. %>
+      - Solo /caja/brincolines: la barra lateral muestra las categorias de brincolines.
+      - Solo /caja/espacios: la barra lateral muestra las categorias de salones. %>
 <%
   const esCaja = rutaActual.startsWith('/caja/')
   const conCategorias = rutaActual === '/caja/comida-rapida' && typeof categorias !== 'undefined'
   // Brincolines: la barra lateral lleva las categorias de brincolines (filtran la agenda)
   const conCatBrincolines = rutaActual === '/caja/brincolines' && typeof categoriasBrincolin !== 'undefined'
+  // Salon de eventos: la barra lateral lleva las categorias de salones (tamaño y sin brincolines)
+  const conCatEspacios = rutaActual === '/caja/espacios' && typeof categoriasSalon !== 'undefined'
   const areasCaja = menu.filter(op => op.grupo === 'caja')
   // El cajero, en el inicio (/), no ve la barra lateral: entra a sus secciones con las tarjetas.
   // Dentro de cada seccion la barra aparece normal.
@@ -32,6 +35,8 @@
       <%- include('sidebar-categorias') %>
     <% } else if (conCatBrincolines) { %>
       <%- include('sidebar-categorias-brincolines') %>
+    <% } else if (conCatEspacios) { %>
+      <%- include('sidebar-categorias-espacios') %>
     <% } else { %>
       <div class="sidebar-seccion">Menú</div>
       <!-- cuentas: <%= JSON.stringify(typeof cuentas === 'undefined' ? null : cuentas) %> -->

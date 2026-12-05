@@ -99,7 +99,7 @@ exports.agenda = async (req, res) => {
 
   // Salones activos y, si tienen evento ese dia, quien lo aparto
   const [filas] = await db.query(
-    `SELECT s.id, s.name, s.capacity, s.price, s.included_bouncers, s.furniture, s.image,
+    `SELECT s.id, s.name, s.capacity, s.price, s.included_bouncers, s.furniture, s.image, s.category_id,
             e.id AS evento_id, c.name AS responsable
        FROM spaces s
        LEFT JOIN events e    ON e.space_id = s.id AND e.event_date = ? AND e.status <> 'cancelado'
@@ -158,8 +158,10 @@ exports.agenda = async (req, res) => {
 
   const libres = salones.filter((s) => s.estado === 'libre').length
 
-  // Eventos para el modal "Eventos": los que siguen vigentes (apartados o en curso) y los
-  // finalizados de los ultimos 365 dias. 
+  // Eventos para el modal "Eventos" (HU-32): los que siguen vigentes (apartados o en curso) y los
+  // finalizados de los ultimos 365 dias. El modal los filtra en el navegador por fecha y por texto.
+  // El cajero solo ve salones libres, asi que este modal es su camino al resumen del evento: desde
+  // ahi entrega o recibe el salon, aunque el evento ya este pagado completo.
   const [eventosTodos] = await db.query(
     `SELECT e.id, e.status, DATE_FORMAT(e.event_date, '%Y-%m-%d') AS fecha,
             s.name AS salon, c.name AS responsable, c.phone AS telefono
@@ -195,7 +197,22 @@ exports.agenda = async (req, res) => {
   // el orden por capacidad (Array.sort es estable)
   salones.sort((a, b) => (a.estado === 'libre' ? 0 : 1) - (b.estado === 'libre' ? 0 : 1))
 
+  // Salones que se muestran (el cajero ve los libres y los que no tienen brincolines ese dia)
+  const salonesVista = ver === 'libres' ? salones.filter((s) => s.estado === 'libre' || s.estado === 'sin_brincolines') : salones
+
+  // Categorias de la barra lateral: las que asigna el administrador (Salones > Categorias).
+  // Cada tarjeta lleva el id de su categoria; "Sin categoria" solo aparece si algun salon la necesita.
+  const [catsBD] = await db.query('SELECT id, name FROM space_categories ORDER BY name')
+  salonesVista.forEach((s) => { s.categoria = s.category_id ? String(s.category_id) : 'sin' })
+  const categoriasSalon = catsBD.map((c) => ({
+    id: String(c.id), nombre: c.name, icono: 'bi bi-cake2', rango: '',
+    cuenta: salonesVista.filter((s) => s.categoria === String(c.id)).length
+  }))
+  const sinCategoria = salonesVista.filter((s) => s.categoria === 'sin').length
+  if (sinCategoria > 0) categoriasSalon.push({ id: 'sin', nombre: 'Sin categoría', icono: 'bi-question-circle', rango: '', cuenta: sinCategoria })
+
   res.render('caja-espacios', {
+    categoriasSalon,
     fecha,
     hoy,
     fechaTexto: etiquetaLarga(fecha),
@@ -211,7 +228,7 @@ exports.agenda = async (req, res) => {
     eventosDelDia: eventosModal.filter((e) => !e.cancelado && (e.fecha === fecha || e.sinRecibir)).length,
     saldosLista,
     // El cajero ve los libres y los que no tienen brincolines ese dia (con su aviso, sin boton de apartar)
-    salones: ver === 'libres' ? salones.filter((s) => s.estado === 'libre' || s.estado === 'sin_brincolines') : salones,
+    salones: salonesVista,
     mensajeError
   })
 }

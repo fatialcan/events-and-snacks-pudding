@@ -51,8 +51,16 @@
         <% platillos.forEach(p => { %>
           <tr class="<%= p.active ? '' : 'fila-inactiva' %>">
             <td>
-              <div class="fw-semibold"><%= p.name %></div>
-              <% if (p.description) { %><small class="text-muted"><%= p.description %></small><% } %>
+              <div class="d-flex align-items-center gap-2">
+                <% if (p.image) { %>
+                  <img src="/uploads/platillos/<%= p.image %>" alt="" loading="lazy"
+                       style="width: 44px; height: 44px; object-fit: cover; border-radius: .5rem;">
+                <% } %>
+                <div>
+                  <div class="fw-semibold"><%= p.name %></div>
+                  <% if (p.description) { %><small class="text-muted"><%= p.description %></small><% } %>
+                </div>
+              </div>
             </td>
             <td><span class="badge badge-area"><%= p.categoria %></span></td>
             <td class="text-end">$<%= Number(p.price).toFixed(2) %></td>

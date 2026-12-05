@@ -1,0 +1,17 @@
+<%# Barra lateral de /caja/espacios: categorias para filtrar los salones.
+    Variable de rentaEspaciosController.agenda: categoriasSalon (id, nombre, icono, rango, cuenta).
+    Los botones llevan data-cat; el JavaScript de caja-espacios.ejs los escucha. %>
+<div class="sidebar-seccion">Categorías</div>
+<nav class="sidebar-nav" id="categorias-salon">
+  <button type="button" class="sidebar-item active" data-cat="0">
+    <i class="bi bi-grid-fill sidebar-item__icono"></i> Todos
+    <span class="sidebar-item__cuenta"><%= salones.length %></span>
+  </button>
+
+  <% categoriasSalon.forEach(c => { %>
+    <button type="button" class="sidebar-item" data-cat="<%= c.id %>" <%- c.rango ? 'title="' + c.rango + '"' : '' %>>
+      <i class="bi <%= c.icono %> sidebar-item__icono"></i> <%= c.nombre %>
+      <span class="sidebar-item__cuenta"><%= c.cuenta %></span>
+    </button>
+  <% }) %>
+</nav>

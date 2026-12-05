@@ -130,6 +130,18 @@
     comanda: 'Comanda', renta_brincolin: 'Renta de brincolín', anticipo_evento: 'Anticipo de evento',
     saldo_evento: 'Saldo de evento', pago_total_evento: 'Pago de evento', garantia: 'Garantía'
   }
+  // Por que se devolvio el dinero (tipo de la solicitud aprobada). Sin tipo conocido: "Devolución de ..."
+  const causas = {
+    cancelacion_renta: 'Cancelación de renta', cancelacion_evento: 'Cancelación de evento',
+    cancelacion_comanda: 'Cancelación de comanda', cancelacion_alimentos_evento: 'Cancelación de alimentos',
+    devolucion_pago_completo: 'Falla del negocio (pago completo)', devolucion_diferencia: 'Falla del negocio (cambio de brincolín)'
+  }
+  const titulo = (d) => {
+    const concepto = conceptos[d.concepto] || d.concepto
+    return causas[d.tipoSolicitud]
+      ? causas[d.tipoSolicitud] + ' · devolución de ' + concepto.toLowerCase()
+      : 'Devolución de ' + concepto
+  }
 %>
 <h6 class="text-muted"><i class="bi bi-arrow-return-left"></i> Devoluciones</h6>
 <div class="card shadow-sm p-3 mb-3">
@@ -141,7 +153,7 @@
       <li class="list-group-item px-0">
         <div class="d-flex justify-content-between gap-2">
           <span>
-            <strong><%= d.hora %></strong> · Devolución de <%= conceptos[d.concepto] || d.concepto %>
+            <strong><%= d.hora %></strong> · <%= titulo(d) %>
             <% if (d.motivo) { %>"<%= d.motivo %>"<% } %>
           </span>
           <strong class="text-nowrap">− <%= d.monto %></strong>
@@ -155,7 +167,7 @@
   </ul>
 </div>
 
-<h6 class="text-muted"><i class="bi bi-x-octagon"></i> Cancelaciones</h6>
+<h6 class="text-muted"><i class="bi bi-x-octagon"></i> Cancelaciones de comandas</h6>
 <div class="card shadow-sm p-3 mb-3">
   <% if (cancelacionesLista.length === 0) { %>
     <div class="text-center text-muted py-2">No hubo cancelaciones</div>

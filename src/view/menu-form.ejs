@@ -1,4 +1,5 @@
-<%# Formulario compartido: agregar y editar platillo (modo = 'agregar' | 'editar') %>
+<%# Formulario compartido: agregar y editar platillo (modo = 'agregar' | 'editar').
+    Lleva enctype="multipart/form-data" porque sube una FOTO: sin eso el navegador no manda el archivo. %>
 <% const esNuevo = modo === 'agregar'
    const titulo = esNuevo ? 'Agregar platillo' : 'Editar platillo' %>
 <%- include('partials/head', { titulo }) %>
@@ -10,10 +11,11 @@
       <ul class="mb-0">
         <% errores.forEach(e => { %><li><%= e %></li><% }) %>
       </ul>
+      <small class="d-block mt-2">Si ibas a subir una foto nueva, vuelve a seleccionarla.</small>
     </div>
   <% } %>
 
-  <form method="POST" action="<%= esNuevo ? '/menu/agregar' : '/menu/editar/' + platillo.id %>" novalidate>
+  <form method="POST" enctype="multipart/form-data" action="<%= esNuevo ? '/menu/agregar' : '/menu/editar/' + platillo.id %>" novalidate>
     <div class="row g-3 mb-3">
       <div class="col-md-8">
         <label class="form-label">Nombre del platillo</label>
@@ -105,6 +107,30 @@
       <% }) %>
     </div>
 
+    <%# ===== Foto (opcional): es la que ve el cajero en la tarjeta del platillo ===== %>
+    <h6 class="mt-4"><i class="bi bi-image"></i> Foto <span class="text-muted small">(opcional)</span></h6>
+    <p class="text-muted small mb-2">JPG, PNG o WEBP, de hasta 2 MB. Se ve en la tarjeta del platillo en caja; sin foto se muestra un icono.</p>
+
+    <div class="d-flex flex-wrap gap-3 align-items-start mb-4">
+      <div class="brincolin-form__vista" id="vista-foto">
+        <% if (platillo.image) { %>
+          <img src="/uploads/platillos/<%= platillo.image %>" alt="Foto actual" id="img-foto">
+        <% } else { %>
+          <img src="" alt="" id="img-foto" hidden>
+          <i class="bi bi-image" id="icono-foto"></i>
+        <% } %>
+      </div>
+      <div class="flex-grow-1">
+        <input type="file" name="foto" id="foto" class="form-control" accept="image/jpeg,image/png,image/webp">
+        <% if (!esNuevo && platillo.image) { %>
+          <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" name="quitar_foto" value="1" id="quitar-foto">
+            <label class="form-check-label" for="quitar-foto">Quitar la foto actual (si no subes una nueva)</label>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
     <button type="submit" class="btn btn-primary w-100"><%= esNuevo ? 'Registrar platillo' : 'Guardar cambios' %></button>
     <a href="/menu" class="btn btn-outline-secondary w-100 mt-2">Cancelar</a>
   </form>
@@ -112,6 +138,32 @@
 
 <%- include('partials/layout-fin') %>
 <script>
+  // Vista previa de la foto elegida, antes de guardar. Solo es visual: el servidor revisa el
+  // archivo de verdad (tipo, tamaño y que sea una imagen real).
+  const entrada = document.getElementById('foto')
+  const imagen = document.getElementById('img-foto')
+  const icono = document.getElementById('icono-foto')
+  const original = imagen.getAttribute('src') // foto actual (vacia si no tiene)
+
+  entrada.addEventListener('change', () => {
+    const archivo = entrada.files[0]
+    if (!archivo) {
+      // Cancelo la seleccion: se regresa a la foto que tenia
+      imagen.src = original
+      imagen.hidden = !original
+      if (icono) icono.hidden = Boolean(original)
+      return
+    }
+    if (archivo.size > 2 * 1024 * 1024) {
+      Swal.fire({ icon: 'info', title: 'La foto pesa más de 2 MB', text: 'Elige una más ligera.' })
+      entrada.value = ''
+      return
+    }
+    imagen.src = URL.createObjectURL(archivo)
+    imagen.hidden = false
+    if (icono) icono.hidden = true
+  })
+
   // "Se puede quitar" solo tiene sentido si el platillo lleva el ingrediente.
   // El servidor igual ignora el valor de los ingredientes que no se marcaron.
   document.querySelectorAll('.chk-lleva').forEach(lleva => {

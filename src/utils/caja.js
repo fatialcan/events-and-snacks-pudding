@@ -152,7 +152,7 @@ async function listarDevoluciones(cx, sesionId) {
                  WHEN p.rental_id IS NOT NULL THEN 'brincolines'
                  ELSE 'espacios' END AS area,
             COALESCE(o.customer_name, cr.name, ce.name) AS cliente,
-            ar.reason AS motivo, ur.name AS solicito, ua.name AS autorizo
+            ar.reason AS motivo, ar.type AS tipo_solicitud, ur.name AS solicito, ua.name AS autorizo
        FROM payments p
        LEFT JOIN approval_requests ar ON ar.id = p.approval_request_id
        LEFT JOIN users ur ON ur.id = ar.requested_by
@@ -175,6 +175,7 @@ async function listarDevoluciones(cx, sesionId) {
     folio: f.order_id ? 'Comanda #' + f.order_id : f.rental_id ? 'Renta #' + f.rental_id : 'Evento #' + f.event_id,
     cliente: f.cliente || null,
     motivo: f.motivo || null,
+    tipoSolicitud: f.tipo_solicitud || null, // por que se hizo la devolucion (cancelacion de renta, de evento...)
     solicito: f.solicito || null,
     autorizo: f.autorizo || null,
     monto: aCentavos(f.amount)

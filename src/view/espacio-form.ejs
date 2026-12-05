@@ -59,6 +59,16 @@
                placeholder="Ej. Mesas, sillas, manteles, juegos y bocina"
                value="<%= salon.furniture %>">
       </div>
+      <div class="col-md-6">
+        <label class="form-label">Categoría <span class="text-muted small">(opcional)</span></label>
+        <select name="category_id" class="form-select">
+          <option value="">Sin categoría</option>
+          <% categorias.forEach(c => { %>
+            <option value="<%= c.id %>" <%= String(salon.category_id) === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+        <div class="form-text">Sirve para filtrar los salones en la pantalla del cajero.</div>
+      </div>
     </div>
 
     <%# ===== Brincolines que ofrece este salon ===== %>

@@ -9,9 +9,14 @@
   <p class="text-muted mb-0">
     Cada salón incluye su paquete. Si cambias el precio, los eventos ya apartados conservan el precio con el que se apartaron.
   </p>
-  <a href="/espacios/agregar" class="btn btn-success">
-    <i class="bi bi-plus-circle-fill"></i> Agregar salón
-  </a>
+  <div class="d-flex gap-2">
+    <a href="/espacios/categorias" class="btn btn-outline-secondary">
+      <i class="bi bi-tags-fill"></i> Categorías
+    </a>
+    <a href="/espacios/agregar" class="btn btn-success">
+      <i class="bi bi-plus-circle-fill"></i> Agregar salón
+    </a>
+  </div>
 </div>
 
 <% if (salones.length === 0) { %>
@@ -44,6 +49,10 @@
               <span class="badge text-bg-secondary">Baja</span>
             <% } %>
           </div>
+
+          <% if (s.categoria) { %>
+            <div class="mb-1"><span class="badge text-bg-light border"><i class="bi bi-tag-fill"></i> <%= s.categoria %></span></div>
+          <% } %>
 
           <div class="brincolin-card__datos">
             <div><i class="bi bi-people-fill"></i> <%= s.capacity %> personas</div>

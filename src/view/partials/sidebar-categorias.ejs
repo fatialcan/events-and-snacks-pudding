@@ -12,13 +12,11 @@
     <span class="sidebar-item__cuenta"><%= platillos.length %></span>
   </button>
 
-  <%# junta lo que esta en oferta o es de temporada hoy %>
-  <% if (hayEspeciales > 0) { %>
-    <button type="button" class="sidebar-item" data-cat="especial">
-      <span class="sidebar-item__icono">🏷️</span> Ofertas y temporada
-      <span class="sidebar-item__cuenta"><%= hayEspeciales %></span>
-    </button>
-  <% } %>
+  <%# junta lo que esta en oferta o es de temporada hoy. Siempre se muestra (con 0 si hoy no hay nada) %>
+  <button type="button" class="sidebar-item" data-cat="especial">
+    <span class="sidebar-item__icono">🏷️</span> Ofertas y temporada
+    <span class="sidebar-item__cuenta"><%= hayEspeciales %></span>
+  </button>
 
   <% categorias.forEach(c => { %>
     <button type="button" class="sidebar-item" data-cat="<%= c.id %>">

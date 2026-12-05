@@ -10,11 +10,17 @@ const MENSAJES_OK = {
   creado: 'Salón registrado correctamente',
   actualizado: 'Salón actualizado correctamente',
   desactivado: 'Salón dado de baja',
-  activado: 'Salón activado'
+  activado: 'Salón activado',
+  catCreada: 'Categoría creada',
+  catActualizada: 'Categoría actualizada',
+  catEliminada: 'Categoría eliminada. Sus salones quedaron sin categoría.'
 }
 const MENSAJES_ERROR = {
   noExiste: 'El salón no existe',
-  conEventos: 'No se puede dar de baja: el salón tiene eventos apartados de hoy en adelante.'
+  conEventos: 'No se puede dar de baja: el salón tiene eventos apartados de hoy en adelante.',
+  catNombre: 'El nombre de la categoría es obligatorio (máximo 50 caracteres).',
+  catRepetida: 'Ya existe una categoría con ese nombre.',
+  catNoExiste: 'La categoría no existe.'
 }
 
 // Convierte el texto del formulario a numero. Acepta "2500", "2500.5" y "2500,50".
@@ -43,6 +49,7 @@ function leerFormulario(body) {
     capacity: String(body.capacity || '').trim(),
     included_bouncers: String(body.included_bouncers || '').trim(),
     furniture: String(body.furniture || '').trim(),
+    category_id: String(body.category_id || '').trim(),
     // Brincolines que este salon puede ofrecer (casillas del formulario): lista de ids sin repetir
     permitidos: [...new Set([].concat(body.permitidos || []).map(Number))].filter((n) => Number.isInteger(n) && n > 0)
   }
@@ -81,6 +88,12 @@ async function validar(datos, idActual, errorFoto) {
   if (!datos.furniture) errores.push('Escribe el inmobiliario incluido (mesas, sillas, manteles, bocina, etc.)')
   else if (datos.furniture.length > 255) errores.push('El inmobiliario no puede pasar de 255 caracteres')
 
+  // La categoria es opcional, pero si se elige debe existir
+  if (datos.category_id) {
+    const [cat] = await db.query('SELECT id FROM space_categories WHERE id = ?', [Number(datos.category_id)])
+    if (cat.length === 0) errores.push('La categoría elegida no existe')
+  }
+
   // Error de la foto (tipo o tamano): lo deja el middleware subirFoto en req.errorFoto
   if (errorFoto) errores.push(errorFoto)
 
@@ -95,6 +108,12 @@ async function validar(datos, idActual, errorFoto) {
 
 // Si el formulario trae errores, la foto que se alcanzo a subir ya no sirve: se borra del disco
 const descartarFotoSubida = (req) => { if (req.file) borrarFoto(req.file.filename) }
+
+// Categorias para el selector del formulario
+const listaCategorias = async () => {
+  const [rows] = await db.query('SELECT id, name FROM space_categories ORDER BY name')
+  return rows
+}
 
 // Brincolines activos para las casillas del formulario (con su categoria)
 async function listaBrincolines() {
@@ -126,9 +145,11 @@ async function guardarPermitidos(cx, idSalon, ids) {
 // Los dados de baja se muestran al final y ya no se ofrecen al cajero.
 exports.listar = async (req, res) => {
   const [salones] = await db.query(
-    `SELECT id, name, capacity, price, deposit_amount, included_bouncers, furniture, image, active
-       FROM spaces
-      ORDER BY active DESC, capacity, name`
+    `SELECT s.id, s.name, s.capacity, s.price, s.deposit_amount, s.included_bouncers, s.furniture, s.image, s.active,
+            c.name AS categoria
+       FROM spaces s
+       LEFT JOIN space_categories c ON c.id = s.category_id
+      ORDER BY s.active DESC, s.capacity, s.name`
   )
 
   res.render('espacios', {
@@ -142,8 +163,9 @@ exports.listar = async (req, res) => {
 exports.mostrarAgregar = async (req, res) => {
   res.render('espacio-form', {
     modo: 'agregar',
-    salon: { name: '', price: '', deposit_amount: '1000.00', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', image: null, permitidos: [] },
+    salon: { name: '', price: '', deposit_amount: '1000.00', capacity: '', included_bouncers: '1', furniture: 'Mesas, sillas, manteles, juegos y bocina', category_id: '', image: null, permitidos: [] },
     brincolines: await listaBrincolines(),
+    categorias: await listaCategorias(),
     errores: []
   })
 }
@@ -156,7 +178,7 @@ exports.agregar = async (req, res) => {
   if (errores.length > 0) {
     descartarFotoSubida(req)
     return res.status(400).render('espacio-form', {
-      modo: 'agregar', salon: { ...datos, image: null }, brincolines: await listaBrincolines(), errores
+      modo: 'agregar', salon: { ...datos, image: null }, brincolines: await listaBrincolines(), categorias: await listaCategorias(), errores
     })
   }
 
@@ -165,9 +187,10 @@ exports.agregar = async (req, res) => {
   try {
     await cx.beginTransaction()
     const [nuevo] = await cx.query(
-      `INSERT INTO spaces (name, capacity, price, deposit_amount, included_bouncers, furniture, image)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [datos.name, capacidad, precio, garantia, brincolines, datos.furniture, req.file ? req.file.filename : null]
+      `INSERT INTO spaces (name, capacity, price, deposit_amount, included_bouncers, furniture, image, category_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [datos.name, capacidad, precio, garantia, brincolines, datos.furniture, req.file ? req.file.filename : null,
+       datos.category_id ? Number(datos.category_id) : null]
     )
     await guardarPermitidos(cx, nuevo.insertId, brincolines > 0 ? datos.permitidos : [])
     await cx.commit()
@@ -183,7 +206,7 @@ exports.agregar = async (req, res) => {
 // GET /espacios/editar/:id
 exports.mostrarEditar = async (req, res) => {
   const [filas] = await db.query(
-    'SELECT id, name, capacity, price, deposit_amount, included_bouncers, furniture, image FROM spaces WHERE id = ?',
+    'SELECT id, name, capacity, price, deposit_amount, included_bouncers, furniture, image, category_id FROM spaces WHERE id = ?',
     [Number(req.params.id)]
   )
   if (filas.length === 0) return res.redirect('/espacios?error=noExiste')
@@ -200,10 +223,12 @@ exports.mostrarEditar = async (req, res) => {
       capacity: String(s.capacity),
       included_bouncers: String(s.included_bouncers),
       furniture: s.furniture,
+      category_id: s.category_id || '',
       image: s.image,
       permitidos: permitidos.map((p) => p.bouncer_id)
     },
     brincolines: await listaBrincolines(),
+    categorias: await listaCategorias(),
     errores: []
   })
 }
@@ -224,7 +249,7 @@ exports.actualizar = async (req, res) => {
   if (errores.length > 0) {
     descartarFotoSubida(req)
     return res.status(400).render('espacio-form', {
-      modo: 'editar', salon: { ...datos, id, image: fotoActual }, brincolines: await listaBrincolines(), errores
+      modo: 'editar', salon: { ...datos, id, image: fotoActual }, brincolines: await listaBrincolines(), categorias: await listaCategorias(), errores
     })
   }
 
@@ -241,9 +266,10 @@ exports.actualizar = async (req, res) => {
     await cx.beginTransaction()
     await cx.query(
       `UPDATE spaces
-          SET name = ?, price = ?, deposit_amount = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?
+          SET name = ?, price = ?, deposit_amount = ?, capacity = ?, included_bouncers = ?, furniture = ?, image = ?, category_id = ?
         WHERE id = ?`,
-      [datos.name, precio, garantia, capacidad, brincolines, datos.furniture, foto, id]
+      [datos.name, precio, garantia, capacidad, brincolines, datos.furniture, foto,
+       datos.category_id ? Number(datos.category_id) : null, id]
     )
     await guardarPermitidos(cx, id, brincolines > 0 ? datos.permitidos : [])
     await cx.commit()
@@ -285,4 +311,62 @@ exports.activar = async (req, res) => {
   const [resultado] = await db.query('UPDATE spaces SET active = 1 WHERE id = ?', [id])
   if (resultado.affectedRows === 0) return res.redirect('/espacios?error=noExiste')
   res.redirect('/espacios?ok=activado')
+}
+
+
+// ======================= CATEGORIAS DE SALONES =======================
+
+// GET /espacios/categorias
+exports.categorias = async (req, res) => {
+  const [categorias] = await db.query(
+    `SELECT c.id, c.name, COUNT(s.id) AS total
+       FROM space_categories c
+       LEFT JOIN spaces s ON s.category_id = c.id
+      GROUP BY c.id, c.name
+      ORDER BY c.name`
+  )
+  res.render('espacio-categorias', {
+    categorias,
+    sel: Number(req.query.sel) || 0, // categoria que se vuelve a seleccionar despues de guardar
+    mensajeOk: MENSAJES_OK[req.query.ok] || '',
+    mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+const leerNombreCategoria = (v) => String(v || '').trim().replace(/\s+/g, ' ')
+
+// POST /espacios/categorias/agregar
+exports.agregarCategoria = async (req, res) => {
+  const nombre = leerNombreCategoria(req.body.name)
+  if (!nombre || nombre.length > 50) return res.redirect('/espacios/categorias?error=catNombre')
+  let nuevoId
+  try {
+    const [r] = await db.query('INSERT INTO space_categories (name) VALUES (?)', [nombre])
+    nuevoId = r.insertId
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.redirect('/espacios/categorias?error=catRepetida')
+    throw e
+  }
+  res.redirect('/espacios/categorias?ok=catCreada&sel=' + nuevoId)
+}
+
+// POST /espacios/categorias/:id/editar
+exports.editarCategoria = async (req, res) => {
+  const nombre = leerNombreCategoria(req.body.name)
+  if (!nombre || nombre.length > 50) return res.redirect('/espacios/categorias?error=catNombre')
+  try {
+    const [r] = await db.query('UPDATE space_categories SET name = ? WHERE id = ?', [nombre, Number(req.params.id)])
+    if (r.affectedRows === 0) return res.redirect('/espacios/categorias?error=catNoExiste')
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.redirect('/espacios/categorias?error=catRepetida')
+    throw e
+  }
+  res.redirect('/espacios/categorias?ok=catActualizada&sel=' + Number(req.params.id))
+}
+
+// POST /espacios/categorias/:id/eliminar  (los salones quedan sin categoria: ON DELETE SET NULL)
+exports.eliminarCategoria = async (req, res) => {
+  const [r] = await db.query('DELETE FROM space_categories WHERE id = ?', [Number(req.params.id)])
+  if (r.affectedRows === 0) return res.redirect('/espacios/categorias?error=catNoExiste')
+  res.redirect('/espacios/categorias?ok=catEliminada')
 }

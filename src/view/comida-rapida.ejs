@@ -18,7 +18,7 @@
         <input type="search" id="buscar" class="form-control" placeholder="Buscar platillo">
       </div>
       <button type="button" class="btn btn-outline-secondary ms-auto" data-bs-toggle="modal" data-bs-target="#modal-ultimas">
-        <i class="bi bi-receipt"></i> Ventas
+        <i class="bi bi-receipt"></i> Mis ventas
         <% if (ventasDelDia > 0) { %><span class="badge text-bg-secondary ms-1"><%= ventasDelDia %></span><% } %>
       </button>
     </div>
@@ -46,7 +46,14 @@
             <% } else if (p.temporada) { %>
               <span class="badge text-bg-warning producto-card__insignia">Temporada</span>
             <% } %>
-            <span class="producto-card__icono"><%= iconoDe(p.categoria) %></span>
+            <%# Foto del platillo (la sube el administrador); sin foto se muestra el icono de su categoria %>
+            <span class="producto-card__foto">
+              <% if (p.imagen) { %>
+                <img src="/uploads/platillos/<%= p.imagen %>" alt="<%= p.nombre %>" loading="lazy">
+              <% } else { %>
+                <span class="producto-card__emoji"><%= iconoDe(p.categoria) %></span>
+              <% } %>
+            </span>
             <span class="producto-card__nombre"><%= p.nombre %></span>
             <% if (p.descripcion) { %><span class="producto-card__desc"><%= p.descripcion %></span><% } %>
             <span class="producto-card__pie">
@@ -60,7 +67,7 @@
         <% }) %>
         <div id="sin-resultados" class="caja-vacio caja-vacio--ancho" hidden>
           <i class="bi bi-search display-6"></i>
-          <p class="mt-2 mb-0">Ningún platillo coincide con la búsqueda</p>
+          <p class="mt-2 mb-0">No hay platillos en esta categoría o con esa búsqueda</p>
         </div>
       </div>
     <% } %>
@@ -212,7 +219,7 @@
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-receipt"></i> Ventas</h5>
+        <h5 class="modal-title"><i class="bi bi-receipt"></i> Mis ventas</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
@@ -313,7 +320,8 @@
       card.hidden = !mostrar   // el atributo hidden oculta/muestra la tarjeta (sin estilos en linea)
       if (mostrar) visibles++
     })
-    document.getElementById('sin-resultados').hidden = visibles !== 0
+    const avisoVacio = document.getElementById('sin-resultados')
+    if (avisoVacio) avisoVacio.hidden = visibles !== 0
   }
 
   document.querySelectorAll('#categorias [data-cat]').forEach(boton => {

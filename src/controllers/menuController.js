@@ -1,5 +1,6 @@
 const conexion = require('../database/db')
 const { leerFecha } = require('../utils/fechas')
+const { borrarFoto } = require('../middlewares/uploadPlatillo')
 
 // Version con promesas del pool, igual que en usersController
 const db = conexion.promise()
@@ -69,7 +70,7 @@ function leerFormulario(body) {
 }
 
 // Validaciones en el SERVIDOR (las del navegador se pueden saltar)
-async function validar(datos, catalogos, idActual) {
+async function validar(datos, catalogos, idActual, errorFoto) {
   const errores = []
 
   if (!datos.name) errores.push('El nombre es obligatorio')
@@ -88,6 +89,9 @@ async function validar(datos, catalogos, idActual) {
 
   if (!catalogos.categorias.find((c) => c.id === datos.category_id)) errores.push('Selecciona una categoría válida')
 
+  // Error de la foto (tipo o tamaño): lo deja el middleware subirFoto en req.errorFoto
+  if (errorFoto) errores.push(errorFoto)
+
   const idsIngredientes = Object.keys(datos.ingredientes).map(Number)
   if (idsIngredientes.some((id) => !catalogos.ingredientes.find((i) => i.id === id))) errores.push('Ingrediente no válido')
   if (datos.toppings.some((id) => !catalogos.toppings.find((t) => t.id === id))) errores.push('Topping no válido')
@@ -103,6 +107,9 @@ async function validar(datos, catalogos, idActual) {
 
   return { errores, precio, desde, hasta }
 }
+
+// Si el formulario trae errores, la foto que se alcanzo a subir ya no sirve: se borra del disco
+const descartarFotoSubida = (req) => { if (req.file) borrarFoto(req.file.filename) }
 
 // Guarda las dos relaciones N:M del platillo. Se borran y se vuelven a insertar:
 // asi lo que el administrador desmarco en el formulario desaparece de la BD.
@@ -139,7 +146,7 @@ exports.listar = async (req, res) => {
 
   const [platillos] = await db.query(
     // Las dos subconsultas cuentan cuantos ingredientes y toppings tiene cada platillo
-    `SELECT p.id, p.name, p.description, p.price, p.active, c.name AS categoria,
+    `SELECT p.id, p.name, p.description, p.price, p.active, p.image, c.name AS categoria,
             (SELECT COUNT(*) FROM product_ingredients pi WHERE pi.product_id = p.id) AS total_ingredientes,
             (SELECT COUNT(*) FROM product_toppings pt WHERE pt.product_id = p.id) AS total_toppings
        FROM products p
@@ -165,7 +172,7 @@ exports.mostrarAgregar = async (req, res) => {
   res.render('menu-form', {
     ...catalogos,
     modo: 'agregar',
-    platillo: { name: '', description: '', price: '', available_from: '', available_until: '', category_id: '', ingredientes: {}, toppings: [] },
+    platillo: { name: '', description: '', price: '', available_from: '', available_until: '', category_id: '', image: null, ingredientes: {}, toppings: [] },
     errores: []
   })
 }
@@ -173,10 +180,11 @@ exports.mostrarAgregar = async (req, res) => {
 exports.agregar = async (req, res) => {
   const catalogos = await cargarCatalogos()
   const datos = leerFormulario(req.body)
-  const { errores, precio, desde, hasta } = await validar(datos, catalogos, 0)
+  const { errores, precio, desde, hasta } = await validar(datos, catalogos, 0, req.errorFoto)
 
   if (errores.length > 0) {
-    return res.status(400).render('menu-form', { ...catalogos, modo: 'agregar', platillo: datos, errores })
+    descartarFotoSubida(req)
+    return res.status(400).render('menu-form', { ...catalogos, modo: 'agregar', platillo: { ...datos, image: null }, errores })
   }
 
   // TRANSACCION: el platillo y sus ingredientes/toppings se guardan juntos o no se guarda nada
@@ -184,8 +192,8 @@ exports.agregar = async (req, res) => {
   try {
     await cx.beginTransaction()
     const [result] = await cx.query(
-      'INSERT INTO products (category_id, name, description, price, available_from, available_until) VALUES (?, ?, ?, ?, ?, ?)',
-      [datos.category_id, datos.name, datos.description || null, precio, desde, hasta]
+      'INSERT INTO products (category_id, name, description, price, available_from, available_until, image) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [datos.category_id, datos.name, datos.description || null, precio, desde, hasta, req.file ? req.file.filename : null]
     )
     await guardarRelaciones(cx, result.insertId, datos)
     await cx.commit()
@@ -202,7 +210,7 @@ exports.agregar = async (req, res) => {
 exports.mostrarEditar = async (req, res) => {
   const id = Number(req.params.id)
   const [rows] = await db.query(
-       `SELECT id, category_id, name, description, price,
+       `SELECT id, category_id, name, description, price, image,
                DATE_FORMAT(available_from, '%Y-%m-%d') AS available_from,
                DATE_FORMAT(available_until, '%Y-%m-%d') AS available_until
           FROM products WHERE id = ?`, [id]
@@ -223,25 +231,36 @@ exports.mostrarEditar = async (req, res) => {
 
 exports.actualizar = async (req, res) => {
   const id = Number(req.params.id)
-  const [existe] = await db.query('SELECT id FROM products WHERE id = ?', [id])
-  if (existe.length === 0) return res.redirect('/menu?error=noExiste')
+  const [existe] = await db.query('SELECT id, image FROM products WHERE id = ?', [id])
+  if (existe.length === 0) {
+    descartarFotoSubida(req)
+    return res.redirect('/menu?error=noExiste')
+  }
+  const fotoActual = existe[0].image
 
   const catalogos = await cargarCatalogos()
   const datos = leerFormulario(req.body)
-  const { errores, precio, desde, hasta } = await validar(datos, catalogos, id)
+  const { errores, precio, desde, hasta } = await validar(datos, catalogos, id, req.errorFoto)
 
   if (errores.length > 0) {
+    descartarFotoSubida(req)
     return res.status(400).render('menu-form', {
-      ...catalogos, modo: 'editar', platillo: { ...datos, id }, errores
+      ...catalogos, modo: 'editar', platillo: { ...datos, id, image: fotoActual }, errores
     })
   }
+
+  // Foto nueva = reemplaza a la anterior. Casilla "quitar foto" = se queda sin foto.
+  // Si no pasa ninguna de las dos, se conserva la actual.
+  let foto = fotoActual
+  if (req.file) foto = req.file.filename
+  else if (req.body.quitar_foto === '1') foto = null
 
   const cx = await db.getConnection()
   try {
     await cx.beginTransaction()
     await cx.query(
-      'UPDATE products SET category_id = ?, name = ?, description = ?, price = ?, available_from = ?, available_until = ? WHERE id = ?',
-       [datos.category_id, datos.name, datos.description || null, precio, desde, hasta, id]
+      'UPDATE products SET category_id = ?, name = ?, description = ?, price = ?, available_from = ?, available_until = ?, image = ? WHERE id = ?',
+       [datos.category_id, datos.name, datos.description || null, precio, desde, hasta, foto, id]
     )
     await guardarRelaciones(cx, id, datos)
     await cx.commit()
@@ -251,6 +270,9 @@ exports.actualizar = async (req, res) => {
   } finally {
     cx.release()
   }
+
+  // Hasta que el UPDATE salio bien se borra del disco la foto vieja (si ya no se usa)
+  if (fotoActual && fotoActual !== foto) borrarFoto(fotoActual)
 
   res.redirect('/menu?ok=actualizado')
 }

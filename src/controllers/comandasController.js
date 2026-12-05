@@ -52,7 +52,7 @@ exports.mostrar = async (req, res) => {
      // "hoy" en hora de Mexico (ver utils/fechas.js). Se usa para ofertas y platillos de temporada.
      const hoy = hoyMexico()
      const [productos] = await db.query(
-       `SELECT p.id, p.name, p.description, p.price, p.category_id, c.name AS categoria,
+       `SELECT p.id, p.name, p.description, p.image, p.price, p.category_id, c.name AS categoria,
                (SELECT MIN(ofe.special_price) FROM offers ofe
                  WHERE ofe.product_id = p.id AND ofe.active = 1
                    AND ? BETWEEN ofe.start_date AND ofe.end_date) AS precio_oferta,
@@ -95,6 +95,7 @@ exports.mostrar = async (req, res) => {
     id: p.id,
     nombre: p.name,
     descripcion: p.description || '',
+    imagen: p.image || '', // nombre del archivo en /uploads/platillos/ ('' = sin foto: se muestra el icono)
     // precio = el que se cobra hoy (oferta si hay una vigente); precioRegular = el normal
     precio: Number(p.precio_oferta !== null ? p.precio_oferta : p.price),
     precioRegular: Number(p.price),
@@ -114,9 +115,8 @@ exports.mostrar = async (req, res) => {
   }))
 
   const menu = [...porId.values()]
-  // Categorias que realmente tienen platillos, en orden
-  const categorias = [...new Map(menu.map((p) => [p.categoria_id, p.categoria])).entries()]
-    .map(([id, nombre]) => ({ id, nombre }))
+  // Todas las categorias ACTIVAS, tengan o no platillos hoy (asi el cajero ve tambien las nuevas, con 0)
+  const [categorias] = await db.query('SELECT id, name AS nombre FROM categories WHERE active = 1 ORDER BY name')
 
   // Ventas de este cajero de los ultimos 365 dias (para reimprimir el ticket o solicitar su cancelacion).
   // El modal las filtra en el navegador por fecha y por texto. El total NO esta guardado
