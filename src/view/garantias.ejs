@@ -6,26 +6,39 @@
 
 <%# Cuatro pestañas: solo se ve una a la vez, asi la pantalla no se alarga aunque haya muchas solicitudes %>
 <%# Mismas pestañas-boton que la barra superior de caja (clases area-tabs / area-tab de layout.css) %>
+<%# Pestañas agrupadas con rotulo (Garantias | Daños | Historial) y con nombres cortos: el rotulo da el contexto,
+    asi la barra cabe en una linea y, si la pantalla es angosta, baja a la siguiente en lugar de salirse con scroll. %>
+<style>
+  #pestanas { flex-wrap: wrap; overflow: visible; row-gap: .5rem; column-gap: .4rem; }
+  #pestanas .area-tab { height: 36px; padding: 0 .85rem; font-size: .82rem; }
+  #pestanas .area-tabs__rotulo { margin: 0 .1rem 0 .6rem; padding-left: .8rem; border-left: 1px solid var(--c-borde-fuerte); }
+  #pestanas .area-tabs__rotulo:first-child { margin-left: 0; padding-left: 0; border-left: 0; }
+</style>
 <nav class="area-tabs mb-3" id="pestanas" role="tablist" aria-label="Secciones de garantías">
+  <span class="area-tabs__rotulo">Garantías</span>
   <a href="#" role="tab" class="area-tab active" data-bs-toggle="tab" data-bs-target="#tab-garantias">
-    <i class="bi bi-arrow-counterclockwise"></i> Garantías por devolver
+    <i class="bi bi-balloon-fill"></i> Brincolines
     <span class="badge <%= pendientes.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= pendientes.length %></span>
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-salones">
     <i class="bi bi-building"></i> Salones
     <span class="badge <%= salones.pendientes.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= salones.pendientes.length %></span>
   </a>
+
+  <span class="area-tabs__rotulo">Daños</span>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-danos">
-    <i class="bi bi-exclamation-triangle"></i> Daños por decidir
+    <i class="bi bi-exclamation-triangle"></i> Por decidir
     <span class="badge <%= danos.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= danos.length %></span>
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-afectadas">
     <i class="bi bi-shuffle"></i> Falla del negocio
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-danados">
-    <i class="bi bi-tools"></i> Brincolines dañados
+    <i class="bi bi-tools"></i> Dañados
     <span class="badge <%= danados.length ? 'text-bg-warning' : 'text-bg-secondary' %> ms-1"><%= danados.length %></span>
   </a>
+
+  <span class="area-tabs__rotulo">Registro</span>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-historial">
     <i class="bi bi-clock-history"></i> Historial
   </a>

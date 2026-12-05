@@ -45,7 +45,9 @@
         // Numero de la burbuja roja de una opcion (0 = no se muestra)
         const cuentaDe = (op) => (op.cuenta && typeof cuentas !== 'undefined' && cuentas[op.cuenta]) ? Number(cuentas[op.cuenta]) : 0
         const texto = (n) => n > 99 ? '99+' : String(n)
-        const esActivo = (op) => (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta : rutaActual.startsWith(op.ruta)
+        // 'tambien' = otras rutas que cuentan como esta opcion (Ofertas y temporada se abre desde Menú)
+        const esActivo = (op) => (op.ruta === '/' || op.exacta) ? rutaActual === op.ruta
+          : (rutaActual.startsWith(op.ruta) || (op.tambien || []).some(r => rutaActual.startsWith(r)))
         const sueltas = menu.filter(op => !op.seccion)
         const grupos = []
         menu.filter(op => op.seccion).forEach(op => {

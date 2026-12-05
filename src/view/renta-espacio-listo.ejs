@@ -87,6 +87,7 @@
     <% } %>
     <tr><th>Garantía cobrada</th><td><%= dinero(montos.garantia) %></td></tr>
     <tr><th>Forma de pago</th><td><%= metodos[metodo] || '' %><%= folio ? ' · folio ' + folio : '' %></td></tr>
+    <tr><th>Cajero</th><td><%= evento.cajero %></td></tr>
     <% if (pagoSaldo) { %>
       <tr><th>Pago del saldo</th>
           <td><%= dinero(Number(pagoSaldo.amount)) %> · <%= metodos[pagoSaldo.method] || '' %><%= pagoSaldo.reference ? ' · folio ' + pagoSaldo.reference : '' %></td></tr>

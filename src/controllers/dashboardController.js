@@ -138,7 +138,8 @@ async function estadoAdmin() {
       WHERE cs.closed_at IS NULL
       ORDER BY cs.opened_at`
   )
-  const [[sol]] = await db.query(`SELECT COUNT(*) AS n FROM approval_requests WHERE status = 'pendiente'`)
+  const [[sol]] = await db.query(`SELECT COUNT(*) AS n FROM approval_requests
+      WHERE status = 'pendiente' AND type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')`)
   return {
     cajasAbiertas: cajas.map((c) => ({ cajero: c.cajero, desde: formatoFecha.format(c.opened_at) })),
     solicitudes: Number(sol.n)

@@ -1,10 +1,10 @@
 <%# Solicitudes de cancelacion (administrador). El controlador (SolicitudesController.listar) manda:
     pendientes, cajas (cajas abiertas de cajeros), resueltas, mensajeOk y mensajeError.
     Sprint 7: tambien llegan aqui las solicitudes de cancelar los ALIMENTOS de un evento. %>
-<%- include('partials/head', { titulo: 'Solicitudes' }) %>
-<%- include('partials/layout-inicio', { titulo: 'Solicitudes' }) %>
+<%- include('partials/head', { titulo: 'Cancelaciones de comida' }) %>
+<%- include('partials/layout-inicio', { titulo: 'Cancelaciones de comida' }) %>
 
-<h5 class="mb-3"><i class="bi bi-clipboard-check-fill"></i> Solicitudes de cancelación pendientes</h5>
+<h5 class="mb-3"><i class="bi bi-clipboard-check-fill"></i> Cancelaciones de comida pendientes <small class="text-muted fs-6">(comandas y alimentos de eventos)</small></h5>
 
 <div class="card shadow-sm mb-4">
   <%# Filtros (se aplican en el navegador, sin recargar) %>

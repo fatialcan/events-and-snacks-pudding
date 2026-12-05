@@ -90,7 +90,11 @@
     </table>
   </div>
 </div>
-<small class="text-muted d-block mt-2">Se muestran los 100 cortes más recientes. En una caja abierta, "Esperado" es el efectivo que lleva hasta ahora.</small>
+<%# El tope de 100 aplica a lo que filtraste (periodo y cajero), no a todo el historial: los cortes mas viejos se buscan con "Periodo" %>
+<% if (cortes.length >= 100) { %>
+  <small class="text-muted d-block mt-2"><i class="bi bi-info-circle"></i> Hay más de 100 cortes con este filtro y se muestran los 100 más recientes. Para ver los anteriores, acota el periodo (por ejemplo, un rango de fechas) o elige un cajero.</small>
+<% } %>
+<small class="text-muted d-block mt-2">En una caja abierta, "Esperado" es el efectivo que lleva hasta ahora.</small>
 
 <%- include('partials/layout-fin') %>
 <script>

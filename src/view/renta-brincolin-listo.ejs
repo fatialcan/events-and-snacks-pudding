@@ -38,6 +38,7 @@
     <tr><th>Garantía</th><td><%= dinero(Number(renta.deposit_amount)) %></td></tr>
     <tr class="fw-bold"><th>Total cobrado</th><td><%= dinero(total) %></td></tr>
     <tr><th>Forma de pago</th><td><%= metodos[metodo] || '' %><%= folio ? ' · folio ' + folio : '' %></td></tr>
+    <tr><th>Cajero</th><td><%= renta.cajero %></td></tr>
   </table>
 
   <div class="d-grid gap-2">

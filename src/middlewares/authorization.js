@@ -42,7 +42,10 @@ function construirMenu(user) {
   // Una opcion sin 'seccion' (Inicio) queda suelta arriba.
   const MOVIMIENTOS = { id: 'movimientos', titulo: 'Movimientos', icono: 'bi-arrow-left-right' }
   const AREAS = { id: 'areas', titulo: 'Áreas', icono: 'bi-shop' }
-  const OPERACION = { id: 'operacion', titulo: 'Operación', icono: 'bi-fire' }
+  // Operacion separada por rol (cocinero, mesero, limpieza): cada uno tiene su propio grupo en el menu del administrador
+  const COCINA = { id: 'cocina', titulo: 'Cocina', icono: 'bi-fire' }
+  const ENTREGAS = { id: 'entregas', titulo: 'Entregas', icono: 'bi-bag-check-fill' }
+  const LIMPIEZA = { id: 'limpieza', titulo: 'Limpieza', icono: 'bi-stars' }
   const CATALOGOS = { id: 'catalogos', titulo: 'Catálogos', icono: 'bi-pencil-square' }
   const ADMINISTRACION = { id: 'administracion', titulo: 'Administración', icono: 'bi-gear-fill' }
 
@@ -51,8 +54,8 @@ function construirMenu(user) {
 
     { seccion: MOVIMIENTOS, titulo: 'Entradas y salidas', icono: 'bi-arrow-left-right', ruta: '/movimientos', visible: tieneRol(user, 'administrador') },
     { seccion: MOVIMIENTOS, titulo: 'Cortes de caja', icono: 'bi-receipt', ruta: '/cortes', visible: tieneRol(user, 'administrador') },
-    { seccion: MOVIMIENTOS, titulo: 'Solicitudes', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
-    { seccion: MOVIMIENTOS, titulo: 'Cancelaciones', icono: 'bi-calendar-x', ruta: '/cancelaciones', cuenta: 'cancelaciones', visible: tieneRol(user, 'administrador') },
+    { seccion: MOVIMIENTOS, titulo: 'Cancelaciones de comida', icono: 'bi-clipboard-check-fill', ruta: '/solicitudes', visible: tieneRol(user, 'administrador') },
+    { seccion: MOVIMIENTOS, titulo: 'Cancelaciones brincolines/eventos', icono: 'bi-calendar-x', ruta: '/cancelaciones', cuenta: 'cancelaciones', visible: tieneRol(user, 'administrador') },
     { seccion: MOVIMIENTOS, titulo: 'Garantías y devoluciones', icono: 'bi-arrow-counterclockwise', ruta: '/garantias', cuenta: 'garantias', visible: tieneRol(user, 'administrador') },
 
     { seccion: AREAS, titulo: 'Mi caja', icono: 'bi-cash-stack', ruta: '/caja', exacta: true, visible: tieneRol(user, 'cajero', 'administrador') },
@@ -62,19 +65,18 @@ function construirMenu(user) {
 
     // 'cuenta' = que numero de res.locals.cuentas se muestra como burbuja roja junto a la opcion
     // 'exacta' en Cocina: /cocina/preparando y /cocina/eventos tienen su propia opcion
-    { seccion: OPERACION, titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', exacta: true, cuenta: 'cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
-    { seccion: OPERACION, titulo: 'Preparando', icono: 'bi-hourglass-split', ruta: '/cocina/preparando', visible: tieneRol(user, 'administrador', 'cocinero') },
-    { seccion: OPERACION, titulo: 'Eventos', icono: 'bi-calendar-event', ruta: '/cocina/eventos', cuenta: 'eventos', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: COCINA, titulo: 'Cocina', icono: 'bi-fire', ruta: '/cocina', exacta: true, cuenta: 'cocina', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: COCINA, titulo: 'Preparando', icono: 'bi-hourglass-split', ruta: '/cocina/preparando', visible: tieneRol(user, 'administrador', 'cocinero') },
+    { seccion: COCINA, titulo: 'Eventos', icono: 'bi-calendar-event', ruta: '/cocina/eventos', cuenta: 'eventos', visible: tieneRol(user, 'administrador', 'cocinero') },
     // 'exacta' en Entregas: /entregas/eventos tiene su propia opcion
-    { seccion: OPERACION, titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', exacta: true, visible: tieneRol(user, 'administrador', 'mesero') },
-    { seccion: OPERACION, titulo: 'Entregas de eventos', icono: 'bi-calendar-check', ruta: '/entregas/eventos', visible: tieneRol(user, 'administrador', 'mesero') },
+    { seccion: ENTREGAS, titulo: 'Entregas', icono: 'bi-bag-check-fill', ruta: '/entregas', exacta: true, visible: tieneRol(user, 'administrador', 'mesero') },
+    { seccion: ENTREGAS, titulo: 'Entregas de eventos', icono: 'bi-calendar-check', ruta: '/entregas/eventos', visible: tieneRol(user, 'administrador', 'mesero') },
     // Limpieza: tres opciones como Cocina. 'exacta' porque /limpieza/verificar y /limpieza/danos tienen la suya
-    { seccion: OPERACION, titulo: 'Por recibir', icono: 'bi-box-arrow-in-down', ruta: '/limpieza', exacta: true, cuenta: 'limpiezaRecibir', visible: tieneRol(user, 'administrador', 'limpieza') },
-    { seccion: OPERACION, titulo: 'Por verificar y limpiar', icono: 'bi-stars', ruta: '/limpieza/verificar', cuenta: 'limpiezaVerificar', visible: tieneRol(user, 'administrador', 'limpieza') },
-    { seccion: OPERACION, titulo: 'Daños', icono: 'bi-exclamation-triangle', ruta: '/limpieza/danos', cuenta: 'limpiezaDanos', visible: tieneRol(user, 'administrador', 'limpieza') },
+    { seccion: LIMPIEZA, titulo: 'Por recibir', icono: 'bi-box-arrow-in-down', ruta: '/limpieza', exacta: true, cuenta: 'limpiezaRecibir', visible: tieneRol(user, 'administrador', 'limpieza') },
+    { seccion: LIMPIEZA, titulo: 'Por verificar y limpiar', icono: 'bi-stars', ruta: '/limpieza/verificar', cuenta: 'limpiezaVerificar', visible: tieneRol(user, 'administrador', 'limpieza') },
+    { seccion: LIMPIEZA, titulo: 'Daños', icono: 'bi-exclamation-triangle', ruta: '/limpieza/danos', cuenta: 'limpiezaDanos', visible: tieneRol(user, 'administrador', 'limpieza') },
 
-    { seccion: CATALOGOS, titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', visible: tieneRol(user, 'administrador') },
-    { seccion: CATALOGOS, titulo: 'Ofertas y temporada', icono: 'bi-tags-fill', ruta: '/ofertas', visible: tieneRol(user, 'administrador') },
+    { seccion: CATALOGOS, titulo: 'Menú', icono: 'bi-journal-richtext', ruta: '/menu', tambien: ['/ofertas'], visible: tieneRol(user, 'administrador') },
     { seccion: CATALOGOS, titulo: 'Inventario de brincolines', icono: 'bi-box-seam-fill', ruta: '/brincolines', visible: tieneRol(user, 'administrador') },
     { seccion: CATALOGOS, titulo: 'Salones', icono: 'bi-house-heart-fill', ruta: '/espacios', visible: tieneRol(user, 'administrador') },
 
@@ -89,4 +91,3 @@ function construirMenu(user) {
 
 // Exporta las funciones para que el router pueda usarlas
 module.exports = { tieneRol, tieneArea, requireRole, requireArea, construirMenu }
-
