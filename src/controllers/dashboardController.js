@@ -130,7 +130,8 @@ async function ventasSemana(hoy) {
   }
 }
 
-// SOLO ADMINISTRADOR. Cajas abiertas ahora y solicitudes por revisar.
+// SOLO ADMINISTRADOR. Cajas abiertas ahora y todo lo que espera una decision suya
+// (cancelaciones, garantias por devolver, daños por decidir y brincolines en reparacion).
 async function estadoAdmin() {
   const [cajas] = await db.query(
     `SELECT u.name AS cajero, cs.opened_at
@@ -138,11 +139,32 @@ async function estadoAdmin() {
       WHERE cs.closed_at IS NULL
       ORDER BY cs.opened_at`
   )
-  const [[sol]] = await db.query(`SELECT COUNT(*) AS n FROM approval_requests
-      WHERE status = 'pendiente' AND type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')`)
+  // Un solo viaje a la BD: cada columna es un conteo (mismos criterios que las pantallas a las que llevan)
+  const [[n]] = await db.query(
+    `SELECT
+       (SELECT COUNT(*) FROM approval_requests WHERE status = 'pendiente'
+          AND type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')) AS solicitudes,
+       (SELECT COUNT(*) FROM approval_requests WHERE status = 'pendiente'
+          AND type IN ('cancelacion_renta', 'cancelacion_evento')) AS cancelaciones,
+       (SELECT COUNT(*) FROM approval_requests WHERE status = 'pendiente'
+          AND type = 'devolucion_garantia') AS garantiasBr,
+       (SELECT COUNT(*) FROM approval_requests WHERE status = 'pendiente'
+          AND type = 'devolucion_garantia_evento') AS garantiasSalon,
+       (SELECT COUNT(*) FROM rental_damages rd JOIN bouncer_rentals r ON r.id = rd.rental_id
+         WHERE rd.origin IS NULL AND r.status = 'en_verificacion') AS danos,
+       (SELECT COUNT(*) FROM bouncers WHERE status = 'danado' AND active = 1) AS reparacion,
+       (SELECT COUNT(*) FROM bouncers WHERE status = 'danado' AND active = 1
+           AND repair_notified_at IS NOT NULL) AS reparados`
+  )
   return {
     cajasAbiertas: cajas.map((c) => ({ cajero: c.cajero, desde: formatoFecha.format(c.opened_at) })),
-    solicitudes: Number(sol.n)
+    solicitudes: Number(n.solicitudes),
+    cancelaciones: Number(n.cancelaciones),
+    garantiasBr: Number(n.garantiasBr),
+    garantiasSalon: Number(n.garantiasSalon),
+    danos: Number(n.danos),
+    reparacion: Number(n.reparacion),
+    reparados: Number(n.reparados)   // los que Limpieza ya aviso que quedaron reparados
   }
 }
 

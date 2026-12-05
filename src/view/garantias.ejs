@@ -544,7 +544,8 @@
                 <% } %>
               </select>
             </td>
-            <td class="text-center">
+            <td class="text-center text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm" onclick="abrirDetalle('/garantias/rentas/<%= a.renta %>/detalle')" title="Ver el resumen de la renta"><i class="bi bi-eye"></i> Detalles</button>
               <button type="submit" form="afe-<%= a.renta %>" class="btn btn-primary btn-sm"><i class="bi bi-check2-square"></i> Atender</button>
             </td>
           </tr>
@@ -611,7 +612,7 @@
 </div>
 
 <div class="tab-pane fade" id="tab-historial">
-<%# Historial: un renglon por caso resuelto (garantias, danos, cambios y pagos completos).
+<%# Historial: un renglon por caso resuelto (garantias de brincolines y de salones, danos, cambios y pagos completos).
     Los filtros y los totales se calculan en el navegador sobre lo que se ve. %>
 <div class="row g-2 mb-3" id="hist-kpis">
   <div class="col-6 col-lg-3"><div class="card shadow-sm p-2 px-3">
@@ -627,12 +628,14 @@
   <div class="d-flex flex-wrap gap-2 p-3 border-bottom">
     <div class="input-group input-group-sm" style="max-width: 300px;">
       <span class="input-group-text"><i class="bi bi-search"></i></span>
-      <input type="search" id="hist-buscar" class="form-control" placeholder="Buscar renta, cliente, brincolín o caja…">
+      <input type="search" id="hist-buscar" class="form-control" placeholder="Buscar folio, cliente, brincolín, salón o caja…">
     </div>
     <select id="hist-tipo" class="form-select form-select-sm" style="max-width: 210px;">
       <option value="">Todos los tipos</option>
       <option value="garantia">Garantía devuelta</option>
       <option value="garantia_rechazada">Garantía rechazada</option>
+      <option value="garantia_salon">Garantía de salón devuelta</option>
+      <option value="garantia_salon_rechazada">Garantía de salón retenida</option>
       <option value="dano_negocio">Daño del negocio</option>
       <option value="dano_cliente">Daño del cliente</option>
       <option value="cambio">Cambio de brincolín</option>
@@ -657,7 +660,7 @@
     <table class="table table-hover table-sm align-middle mb-0">
       <thead class="table-light">
         <tr>
-          <th>Fecha</th><th>Renta</th><th>Cliente / Brincolín</th><th>Tipo</th>
+          <th>Fecha</th><th>Folio</th><th>Cliente / Brincolín o salón</th><th>Tipo</th>
           <th class="text-end">Monto</th><th class="text-center">Detalles</th>
         </tr>
       </thead>
@@ -668,12 +671,12 @@
         <% historial.forEach(h => { %>
           <tr class="fila-resuelta" data-tipo="<%= h.tipo %>" data-ts="<%= h.ts %>" data-dia="<%= h.dia %>" data-monto="<%= h.monto %>" data-sentido="<%= h.sentido %>"
               data-buscar="<%= ('#' + String(h.renta).padStart(6, '0') + ' ' + h.renta + ' ' + h.cliente + ' ' + h.brincolin + ' ' + h.caja).toLowerCase() %>"
-              data-etiqueta="<%= h.etiqueta %>" data-clase="<%= h.clase %>" data-folio="#<%= String(h.renta).padStart(6, '0') %>"
+              data-etiqueta="<%= h.etiqueta %>" data-clase="<%= h.clase %>" data-folio="#<%= String(h.renta).padStart(6, '0') %> · <%= h.origen %>"
               data-cliente="<%= h.cliente %>" data-brincolin="<%= h.brincolin %>" data-fecha="<%= h.fecha %>"
               data-detalle="<%= h.detalle %>" data-medio="<%= (h.medio || '').replace(/,/g, ', ') %>"
               data-caja="<%= h.caja %>" data-resolvio="<%= h.resolvio %>" data-montotexto="<%= h.montoTexto %>">
             <td class="small text-nowrap"><%= h.fecha %></td>
-            <td class="fw-bold text-nowrap">#<%= String(h.renta).padStart(6, '0') %></td>
+            <td class="fw-bold text-nowrap">#<%= String(h.renta).padStart(6, '0') %><div class="small fw-normal text-muted"><%= h.origen %></div></td>
             <td><div class="fw-semibold"><%= h.cliente %></div><div class="small text-muted"><%= h.brincolin %></div></td>
             <td class="text-nowrap"><span class="badge text-bg-<%= h.clase %>"><%= h.etiqueta %></span></td>
             <td class="text-end fw-bold text-nowrap">
@@ -715,9 +718,9 @@
           <span class="fw-bold fs-5" id="det-monto"></span>
         </div>
         <dl class="row mb-0 small">
-          <dt class="col-4">Renta</dt><dd class="col-8" id="det-folio"></dd>
-          <dt class="col-4">Cliente</dt><dd class="col-8" id="det-cliente"></dd>
-          <dt class="col-4">Brincolín</dt><dd class="col-8" id="det-brincolin"></dd>
+          <dt class="col-4">Folio</dt><dd class="col-8" id="det-folio"></dd>
+          <dt class="col-4">Cliente / Responsable</dt><dd class="col-8" id="det-cliente"></dd>
+          <dt class="col-4">Brincolín / Salón</dt><dd class="col-8" id="det-brincolin"></dd>
           <dt class="col-4">Fecha</dt><dd class="col-8" id="det-fecha"></dd>
           <dt class="col-4">Detalle</dt><dd class="col-8" id="det-detalle"></dd>
           <dt class="col-4">Medio de pago</dt><dd class="col-8 text-capitalize" id="det-medio"></dd>
@@ -738,6 +741,8 @@
   <% } else if (mensajeError) { %>
     Swal.fire({ icon: 'warning', title: 'Aviso', text: <%- JSON.stringify(mensajeError) %> })
   <% } %>
+  // Los accesos rapidos del inicio llegan con la pestaña en la direccion (/garantias#tab-danos)
+  const pestanaPedida = /^#tab-[a-z]+$/.test(location.hash) ? location.hash : ''
   history.replaceState(null, '', '/garantias')
 
   // Paginado en el navegador (10 filas por pagina). crearPaginador devuelve una funcion
@@ -906,7 +911,7 @@
 
   // Recordar la pestaña abierta: al aprobar/decidir la pagina se recarga y vuelves a la misma
   try {
-    const guardada = sessionStorage.getItem('pestanaGarantias')
+    const guardada = pestanaPedida || sessionStorage.getItem('pestanaGarantias')
     if (guardada) {
       const boton = document.querySelector('#pestanas [data-bs-target="' + guardada + '"]')
       if (boton) bootstrap.Tab.getOrCreateInstance(boton).show()

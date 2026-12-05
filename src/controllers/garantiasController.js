@@ -99,6 +99,7 @@ exports.mostrar = async (req, res) => {
   //  1. solicitudes de garantia y de pago completo (aprobadas o rechazadas)
   //  2. cambios de brincolin por falla del negocio (con la diferencia devuelta, si hubo)
   //  3. danos atribuidos al cliente (garantia retenida y excedente cobrado)
+  // 4. garantias de salones (devueltas o retenidas)
   // Dinero y caja salen de payments / cash_movements; el cajero, de la sesion de caja (3FN).
   const PAGOS_POR_SOLICITUD = `
     LEFT JOIN (SELECT p.approval_request_id, SUM(p.amount) AS monto,
@@ -153,8 +154,27 @@ exports.mostrar = async (req, res) => {
       WHERE rd.origin = 'cliente'`
   )
 
+  // Garantias de SALONES resueltas (devueltas o retenidas): tambien entran al historial general
+  const [garantiasSalon] = await db.query(
+    `SELECT ar.id, ar.status, ar.amount, ar.review_comment, ar.reviewed_at,
+            e.id AS evento, s.name AS salon, c.name AS responsable, revisor.name AS revisor,
+            (SELECT p.method FROM payments p WHERE p.approval_request_id = ar.id LIMIT 1) AS metodo,
+            (SELECT u2.name FROM payments p
+               JOIN cash_sessions cs ON cs.id = p.cash_session_id
+               JOIN users u2 ON u2.id = cs.user_id
+              WHERE p.approval_request_id = ar.id LIMIT 1) AS caja
+       FROM approval_requests ar
+       JOIN events e ON e.id = ar.event_id
+       JOIN spaces s ON s.id = e.space_id
+       JOIN customers c ON c.id = e.customer_id
+       LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+      WHERE ar.type = 'devolucion_garantia_evento' AND ar.status <> 'pendiente'`
+  )
+
   const TIPOS = {
     garantia:           { etiqueta: 'Garantía devuelta',      clase: 'success' },
+    garantia_salon:     { etiqueta: 'Garantía de salón devuelta', clase: 'success' },
+    garantia_salon_rechazada: { etiqueta: 'Garantía de salón retenida', clase: 'danger' },
     garantia_rechazada: { etiqueta: 'Garantía rechazada',     clase: 'danger' },
     dano_negocio:       { etiqueta: 'Daño del negocio',       clase: 'info' },
     dano_cliente:       { etiqueta: 'Daño del cliente',       clase: 'warning' },
@@ -199,6 +219,17 @@ exports.mostrar = async (req, res) => {
       monto: extra, sentido: extra > 0 ? 'cobrado' : 'ninguno',
       medio: extra > 0 ? 'efectivo' : '', caja: r.cajero || '', resolvio: r.admin
     })
+  })
+  garantiasSalon.forEach((r) => {
+    const base = {
+      fechaDate: r.reviewed_at, renta: r.evento, origen: 'Evento', cliente: r.responsable, brincolin: 'Salón ' + r.salon,
+      medio: r.metodo || '', caja: r.caja || '', resolvio: r.revisor || ''
+    }
+    if (r.status === 'aprobada') {
+      agregar('garantia_salon', { ...base, detalle: 'Garantía del salón devuelta al responsable (salón recibido limpio y sin daños)', monto: Number(r.amount), sentido: 'devuelto' })
+    } else {
+      agregar('garantia_salon_rechazada', { ...base, detalle: 'Motivo del rechazo: ' + (r.review_comment || '—'), monto: 0, sentido: 'ninguno' })
+    }
   })
   historial.sort((x, y) => new Date(y.fechaDate) - new Date(x.fechaDate))
 
@@ -369,6 +400,7 @@ exports.mostrar = async (req, res) => {
       etiqueta: h.etiqueta,
       clase: h.clase,
       renta: h.renta,
+      origen: h.origen || 'Renta',
       cliente: h.cliente,
       brincolin: h.brincolin,
       detalle: h.detalle,
@@ -492,6 +524,64 @@ exports.detalle = async (req, res) => {
   })
 }
 
+
+// GET /garantias/rentas/:id/detalle   (JSON: boton "Detalles" de la pestaña "Falla antes o durante el evento")
+// :id = id de la RENTA (aqui las filas son rentas agendadas, todavia sin solicitud). Resumen de la venta.
+exports.detalleRenta = async (req, res) => {
+  const id = Number(req.params.id)
+  const [filas] = await db.query(
+    `SELECT r.price, r.deposit_amount, r.delivery_address, r.status, r.created_at,
+            DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%d/%m/%Y') AS fecha,
+            COALESCE(b.name, bc.name) AS brincolin, c.name AS cliente, c.phone, cajero.name AS cajero
+       FROM bouncer_rentals r
+       JOIN customers c ON c.id = r.customer_id
+       JOIN users cajero ON cajero.id = r.created_by
+       LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+       LEFT JOIN bouncers b ON b.id = bk.bouncer_id
+       LEFT JOIN bouncers bc ON bc.id = r.cancelled_bouncer_id
+      WHERE r.id = ?`, [id]
+  )
+  if (filas.length === 0) return res.status(404).json({ ok: false, error: 'La renta no existe' })
+  const r = filas[0]
+
+  const [cobros] = await db.query(
+    `SELECT p.concept, p.method, p.amount, u.name AS cajero
+       FROM payments p
+       JOIN cash_sessions cs ON cs.id = p.cash_session_id
+       JOIN users u ON u.id = cs.user_id
+      WHERE p.rental_id = ? AND p.kind = 'cobro' ORDER BY p.id`, [id]
+  )
+  const [devoluciones] = await db.query(
+    `SELECT concept, method, amount FROM payments WHERE rental_id = ? AND kind = 'devolucion' ORDER BY id`, [id]
+  )
+
+  const datos = [
+    ['Renta', '#' + String(id).padStart(6, '0')],
+    ['Cliente', r.cliente + ' · ' + r.phone],
+    ['Brincolín', r.brincolin || '—'],
+    ['Fecha de la renta', r.fecha || '—'],
+    ['Dirección de entrega', r.delivery_address],
+    ['Vendió (cajero)', r.cajero],
+    ['Fecha de venta', formatoFecha.format(r.created_at)],
+    ['Estado de la renta', r.status === 'agendada' ? 'Agendada' : r.status]
+  ]
+  const pagos = cobros.map((p) => (CONCEPTOS[p.concept] || p.concept) + ' · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount)))
+  devoluciones.forEach((p) => pagos.push('Devolución · ' + (CONCEPTOS[p.concept] || p.concept) + ' · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount))))
+
+  return res.json({
+    ok: true,
+    titulo: 'Detalles de la renta',
+    datos,
+    encabezadoPartidas: 'Concepto',
+    partidas: [
+      { nombre: 'Renta del brincolín', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.price)) },
+      { nombre: 'Garantía', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.deposit_amount)) }
+    ],
+    totalEtiqueta: 'Total (precio + garantía)',
+    total: formatoDinero.format(Number(r.price) + Number(r.deposit_amount)),
+    pagos
+  })
+}
 
 // POST /garantias/:id/aprobar     (llega: sesion = id de la caja elegida, comentario opcional)
 // Aprobar = se registra la DEVOLUCION de la garantia:

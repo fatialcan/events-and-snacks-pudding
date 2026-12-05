@@ -18,11 +18,16 @@
     <div class="text-muted small"><i class="bi bi-calendar3"></i> <%= hoyTexto %></div>
   </div>
 
-  <%# Pendientes que requieren al administrador (solo se muestran los que tienen algo) %>
+  <%# Pendientes que requieren al administrador (solo se muestran los que tienen algo).
+      Primero lo que espera una decision del administrador y despues el trabajo de cocina.
+      Las rutas con # abren la pestaña indicada de Garantias. %>
+  <% const garantiasPend = admin.garantiasBr + admin.garantiasSalon %>
   <% const avisos = [
        { n: admin.solicitudes, texto: 'Cancelaciones de comida por revisar', ruta: '/solicitudes', icono: 'bi-clipboard-check-fill' },
-       { n: c.garantias, texto: 'Brincolines reparados por reactivar', ruta: '/garantias', icono: 'bi-arrow-counterclockwise' },
-       { n: c.limpiezaDanos, texto: 'Brincolines dañados', ruta: '/limpieza/danos', icono: 'bi-exclamation-triangle' },
+       { n: admin.cancelaciones, texto: 'Cancelaciones de rentas y eventos por revisar', ruta: '/cancelaciones', icono: 'bi-calendar-x' },
+       { n: garantiasPend, texto: 'Garantías por devolver', ruta: admin.garantiasBr > 0 ? '/garantias#tab-garantias' : '/garantias#tab-salones', icono: 'bi-arrow-counterclockwise' },
+       { n: admin.danos, texto: 'Daños al regresar por decidir', ruta: '/garantias#tab-danos', icono: 'bi-exclamation-triangle' },
+       { n: admin.reparacion, texto: 'Brincolines en reparación' + (admin.reparados > 0 ? ' (' + admin.reparados + ' ya reparado' + (admin.reparados > 1 ? 's' : '') + ')' : ''), ruta: '/garantias#tab-danados', icono: 'bi-tools', tipo: admin.reparados > 0 ? 'success' : 'warning' },
        { n: c.cocina, texto: 'Comandas sin tomar en cocina', ruta: '/cocina', icono: 'bi-fire' },
        { n: c.eventos, texto: 'Pedidos de eventos sin empezar', ruta: '/cocina/eventos', icono: 'bi-calendar-event' }
      ].filter(a => Number(a.n) > 0) %>
@@ -32,7 +37,7 @@
         <a href="<%= a.ruta %>" class="aviso-inicio">
           <i class="bi <%= a.icono %>"></i>
           <span class="aviso-inicio__texto"><%= a.texto %></span>
-          <span class="badge rounded-pill text-bg-danger"><%= a.n %></span>
+          <span class="badge rounded-pill text-bg-<%= a.tipo || 'danger' %>"><%= a.n %></span>
         </a>
       </div>
     <% }) %>
