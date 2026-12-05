@@ -117,35 +117,85 @@
   </div>
 </div>
 
-<h6 class="text-muted"><i class="bi bi-clock-history"></i> Últimas resueltas</h6>
-<div class="card shadow-sm p-3">
+<style>
+  /* Tabla de resueltas: columnas de ancho fijo y texto largo recortado a 3 lineas (el texto completo sale al pasar el mouse y en Detalles) */
+  .tabla-resueltas { table-layout: fixed; }
+  .tabla-resueltas th { white-space: nowrap; }
+  .tabla-resueltas td { overflow-wrap: anywhere; }
+  .celda-texto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
+<h6 class="text-muted"><i class="bi bi-clock-history"></i> Cancelaciones resueltas</h6>
+<div class="card shadow-sm mb-4">
+  <%# Filtros del historico (se aplican en el navegador, sin recargar) %>
+  <div class="d-flex flex-wrap align-items-end gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 280px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="res-texto" class="form-control" placeholder="Buscar comanda, cliente o motivo…">
+    </div>
+    <select id="res-estado" class="form-select form-select-sm" style="max-width: 160px;">
+      <option value="">Todas</option>
+      <option value="aprobada">Aprobadas</option>
+      <option value="rechazada">Rechazadas</option>
+    </select>
+    <div>
+      <label class="form-label small text-muted mb-0" for="res-desde">Desde</label>
+      <input type="date" id="res-desde" class="form-control form-control-sm">
+    </div>
+    <div>
+      <label class="form-label small text-muted mb-0" for="res-hasta">Hasta</label>
+      <input type="date" id="res-hasta" class="form-control form-control-sm">
+    </div>
+    <button type="button" id="res-limpiar" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Limpiar</button>
+  </div>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Comanda</th><th>Resultado</th><th>Motivo</th><th>Comentario</th><th>Solicitó</th><th>Resolvió</th><th>Fecha</th></tr></thead>
+    <table class="table table-sm align-middle mb-0 tabla-resueltas">
+      <%# Anchos fijos: la tabla conserva sus proporciones aunque un motivo o comentario sea muy largo %>
+      <colgroup>
+        <col style="width: 11%"><col style="width: 12%"><col style="width: 23%"><col style="width: 14%">
+        <col style="width: 11%"><col style="width: 10%"><col style="width: 10%"><col style="width: 9%">
+      </colgroup>
+      <thead><tr><th>Comanda</th><th>Resultado</th><th>Motivo</th><th>Comentario</th><th>Solicitó</th><th>Resolvió</th><th>Fecha</th><th class="text-center">Detalles</th></tr></thead>
       <tbody>
         <% if (resueltas.length === 0) { %>
-          <tr><td colspan="7" class="text-center text-muted py-3">Todavía no hay solicitudes resueltas</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-3">Todavía no hay solicitudes resueltas</td></tr>
         <% } %>
         <% resueltas.forEach(r => { %>
-          <tr>
+          <tr class="fila-resuelta"
+              data-estado="<%= r.estado %>"
+              data-dia="<%= r.dia %>"
+              data-buscar="<%= ('#' + String(r.comanda).padStart(6, '0') + ' ' + r.comanda + ' ' + r.destino + ' ' + (r.cliente || '') + ' ' + r.motivo + ' ' + (r.solicitante || '')).toLowerCase() %>">
             <td class="text-nowrap">#<%= String(r.comanda).padStart(6, '0') %><% if (r.destino) { %><div class="small text-muted"><%= r.destino %></div><% } %></td>
             <td>
               <% if (r.estado === 'aprobada') { %><span class="badge text-bg-success">Aprobada</span><% if (r.monto) { %><div class="small text-muted">Devuelto <%= r.monto %></div><% } %>
               <% } else { %><span class="badge text-bg-danger">Rechazada</span><% } %>
             </td>
-            <td><%= r.motivo %></td>
-            <td><%= r.comentario || '—' %></td>
-            <td><%= r.solicitante %></td>
-            <td><%= r.revisor || '—' %></td>
-            <td><%= r.fecha %></td>
+            <td><div class="celda-texto" title="<%= r.motivo %>"><%= r.motivo %></div></td>
+            <td><div class="celda-texto" title="<%= r.comentario || '' %>"><%= r.comentario || '—' %></div></td>
+            <td><div class="celda-texto"><%= r.solicitante %></div></td>
+            <td><div class="celda-texto"><%= r.revisor || '—' %></div></td>
+            <td class="small"><%= r.fecha %></td>
+            <td class="text-center">
+              <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" onclick="abrirDetalle('/solicitudes/<%= r.id %>/detalle')" title="Ver el resumen de la venta">
+                <i class="bi bi-eye"></i> Detalles
+              </button>
+            </td>
           </tr>
         <% }) %>
+        <tr id="res-sin-resultados" class="d-none"><td colspan="8" class="text-center text-muted py-3">Ninguna solicitud coincide con el filtro</td></tr>
       </tbody>
     </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="res-resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="res-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="res-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
   </div>
 </div>
 
 <%- include('partials/layout-fin') %>
+<%- include('partials/modal-detalle') %>
 <script>
   <% if (mensajeOk) { %>
     Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 2200, showConfirmButton: false })
@@ -194,6 +244,31 @@
   }
   inputTexto.addEventListener('input', filtrarPend)
   selectTipo.addEventListener('change', filtrarPend)
+
+  // Historico de resueltas: texto + estado + rango de fechas (el dia viene en hora de Mexico)
+  const resTexto = document.getElementById('res-texto')
+  const resEstado = document.getElementById('res-estado')
+  const resDesde = document.getElementById('res-desde')
+  const resHasta = document.getElementById('res-hasta')
+  const aplicarRes = crearPaginador(
+    Array.from(document.querySelectorAll('.fila-resuelta')), 'res',
+    f => (!resTexto.value.trim() || f.dataset.buscar.includes(resTexto.value.trim().toLowerCase()))
+      && (!resEstado.value || f.dataset.estado === resEstado.value)
+      && (!resDesde.value || f.dataset.dia >= resDesde.value)
+      && (!resHasta.value || f.dataset.dia <= resHasta.value))
+  function filtrarRes() {
+    // Si el rango esta al reves, se avisa en lugar de dejar la tabla vacia sin explicacion
+    resHasta.min = resDesde.value || ''
+    resDesde.max = resHasta.value || ''
+    const total = aplicarRes(true)
+    document.getElementById('res-sin-resultados').classList.toggle('d-none',
+      total > 0 || document.querySelectorAll('.fila-resuelta').length === 0)
+  }
+  ;[resTexto, resEstado, resDesde, resHasta].forEach(el => el.addEventListener(el === resTexto ? 'input' : 'change', filtrarRes))
+  document.getElementById('res-limpiar').addEventListener('click', () => {
+    resTexto.value = ''; resEstado.value = ''; resDesde.value = ''; resHasta.value = ''
+    filtrarRes()
+  })
 
   // Antes de enviar: confirmar la aprobacion o pedir el motivo del rechazo.
   // event.submitter es el boton que se pulso (Aprobar o Rechazar).

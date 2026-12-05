@@ -3,7 +3,7 @@ const { aCentavos, leerMonto, resumenSesion } = require('../utils/caja')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
-const { hoyMexico } = require('../utils/fechas')
+const { hoyMexico, sumarDias } = require('../utils/fechas')
 const { reglaOfrecer } = require('../utils/brincolines')
 const garantiasSalones = require('./garantiasSalonesController')
 
@@ -45,6 +45,18 @@ const formatoFecha = (() => {
   }
 })()
 const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+// AAAA-MM-DD en hora de Mexico (para el filtro por rango de fechas del historial)
+const CONCEPTOS = {
+  renta_brincolin: 'Renta de brincolín', anticipo_evento: 'Anticipo del evento', saldo_evento: 'Saldo del evento',
+  pago_total_evento: 'Pago total del evento', garantia: 'Garantía', comanda: 'Comanda'
+}
+const formatoDia = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  }
+})()
 
 
 // ===================== GARANTIAS Y DEVOLUCIONES (administrador) =====================
@@ -283,7 +295,43 @@ exports.mostrar = async (req, res) => {
   // Pestaña Salones (sprint 7): garantias de eventos por devolver y ultimas resueltas
   const salones = await garantiasSalones.datosPestana(db)
 
+  // Historico de garantias de BRINCOLINES (devueltas o rechazadas), ultimos 365 dias
+  const [resueltasBr] = await db.query(
+    `SELECT ar.id, ar.status, ar.amount, ar.reason, ar.review_comment, ar.reviewed_at,
+            r.id AS renta, c.name AS cliente, COALESCE(b.name, bc.name) AS brincolin, revisor.name AS revisor,
+            (SELECT p.method FROM payments p WHERE p.approval_request_id = ar.id LIMIT 1) AS metodo,
+            (SELECT u2.name FROM payments p
+               JOIN cash_sessions cs ON cs.id = p.cash_session_id
+               JOIN users u2 ON u2.id = cs.user_id
+              WHERE p.approval_request_id = ar.id LIMIT 1) AS caja
+       FROM approval_requests ar
+       JOIN bouncer_rentals r ON r.id = ar.rental_id
+       JOIN customers c ON c.id = r.customer_id
+       LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+       LEFT JOIN bouncers b ON b.id = bk.bouncer_id
+       LEFT JOIN bouncers bc ON bc.id = r.cancelled_bouncer_id
+       LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+      WHERE ar.type = 'devolucion_garantia' AND ar.status <> 'pendiente' AND ar.reviewed_at >= ?
+      ORDER BY ar.reviewed_at DESC, ar.id DESC
+      LIMIT 2000`,
+    [sumarDias(hoyMexico(), -365)]
+  )
+
   res.render('garantias', {
+    resueltasBr: resueltasBr.map((r) => ({
+      id: r.id,
+      dia: r.reviewed_at ? formatoDia.format(r.reviewed_at) : '',
+      renta: r.renta,
+      cliente: r.cliente,
+      brincolin: r.brincolin || '—',
+      aprobada: r.status === 'aprobada',
+      monto: formatoDinero.format(Number(r.amount)),
+      metodo: r.metodo || '',
+      caja: r.caja || '',
+      comentario: r.review_comment || '',
+      revisor: r.revisor || '',
+      fecha: r.reviewed_at ? formatoFecha.format(r.reviewed_at) : ''
+    })),
     afectadas: afectadasConOpciones,
     salones,
     danos: danos.map((d) => ({
@@ -315,7 +363,8 @@ exports.mostrar = async (req, res) => {
       fecha: formatoFecha.format(s.created_at)
     })),
     cajas: cajas.map((c) => ({ id: c.id, cajero: c.cajero, abierta: formatoFecha.format(c.opened_at) })),
-    historial: historial.slice(0, 500).map((h) => ({
+    // Historial: ultimos 365 dias (de ahi se filtra por rango de fechas en el navegador)
+    historial: historial.filter((h) => !h.fechaDate || formatoDia.format(new Date(h.fechaDate)) >= sumarDias(hoy, -365)).slice(0, 2000).map((h) => ({
       tipo: h.tipo,
       etiqueta: h.etiqueta,
       clase: h.clase,
@@ -330,10 +379,116 @@ exports.mostrar = async (req, res) => {
       caja: h.caja,
       resolvio: h.resolvio,
       ts: new Date(h.fechaDate).getTime(),
+      dia: h.fechaDate ? formatoDia.format(new Date(h.fechaDate)) : '',
       fecha: h.fechaDate ? formatoFecha.format(new Date(h.fechaDate)) : ''
     })),
     mensajeOk: MENSAJES_OK[req.query.ok] || '',
     mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+// GET /garantias/:id/detalle   (JSON: lo pide el boton "Detalles" de los historicos de garantias)
+// :id = id de la solicitud (approval_requests). Sirve para garantias de brincolines y de salones.
+exports.detalle = async (req, res) => {
+  const id = Number(req.params.id)
+  const [sols] = await db.query(
+    `SELECT ar.id, ar.type, ar.status, ar.reason, ar.review_comment, ar.amount, ar.created_at AS solicitada,
+            ar.reviewed_at, ar.rental_id, ar.event_id,
+            solicitante.name AS solicitante, revisor.name AS revisor
+       FROM approval_requests ar
+       JOIN users solicitante ON solicitante.id = ar.requested_by
+       LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+      WHERE ar.id = ? AND ar.type IN ('devolucion_garantia', 'devolucion_garantia_evento')`,
+    [id]
+  )
+  if (sols.length === 0) return res.status(404).json({ ok: false, error: 'La solicitud no existe' })
+  const sol = sols[0]
+  const esBrincolin = sol.type === 'devolucion_garantia'
+  const columna = esBrincolin ? 'rental_id' : 'event_id'
+  const objetoId = esBrincolin ? sol.rental_id : sol.event_id
+
+  const datos = []
+  const partidas = []
+  let total = 0
+
+  if (esBrincolin) {
+    const [filas] = await db.query(
+      `SELECT r.price, r.deposit_amount, r.delivery_address, r.created_at,
+              DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%d/%m/%Y') AS fecha,
+              COALESCE(b.name, bc.name) AS brincolin, c.name AS cliente, c.phone, cajero.name AS cajero
+         FROM bouncer_rentals r
+         JOIN customers c ON c.id = r.customer_id
+         JOIN users cajero ON cajero.id = r.created_by
+         LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+         LEFT JOIN bouncers b ON b.id = bk.bouncer_id
+         LEFT JOIN bouncers bc ON bc.id = r.cancelled_bouncer_id
+        WHERE r.id = ?`, [objetoId]
+    )
+    if (filas.length === 0) return res.status(404).json({ ok: false, error: 'La renta ya no existe' })
+    const r = filas[0]
+    datos.push(['Renta', '#' + String(objetoId).padStart(6, '0')])
+    datos.push(['Cliente', r.cliente + ' · ' + r.phone])
+    datos.push(['Brincolín', r.brincolin || '—'])
+    datos.push(['Fecha de la renta', r.fecha || '—'])
+    datos.push(['Dirección de entrega', r.delivery_address])
+    datos.push(['Vendió (cajero)', r.cajero])
+    datos.push(['Fecha de venta', formatoFecha.format(r.created_at)])
+    partidas.push({ nombre: 'Renta del brincolín', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.price)) })
+    partidas.push({ nombre: 'Garantía', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.deposit_amount)) })
+    total = Number(r.price) + Number(r.deposit_amount)
+  } else {
+    const [filas] = await db.query(
+      `SELECT e.space_price, e.deposit_amount, e.created_at, DATE_FORMAT(e.event_date, '%d/%m/%Y') AS fecha,
+              s.name AS salon, c.name AS cliente, c.phone, cajero.name AS cajero
+         FROM events e
+         JOIN customers c ON c.id = e.customer_id
+         JOIN spaces s ON s.id = e.space_id
+         JOIN users cajero ON cajero.id = e.created_by
+        WHERE e.id = ?`, [objetoId]
+    )
+    if (filas.length === 0) return res.status(404).json({ ok: false, error: 'El evento ya no existe' })
+    const e = filas[0]
+    datos.push(['Evento', '#' + String(objetoId).padStart(6, '0')])
+    datos.push(['Responsable', e.cliente + ' · ' + e.phone])
+    datos.push(['Salón', e.salon])
+    datos.push(['Fecha del evento', e.fecha])
+    datos.push(['Vendió (cajero)', e.cajero])
+    datos.push(['Fecha de venta', formatoFecha.format(e.created_at)])
+    partidas.push({ nombre: 'Salón ' + e.salon, cantidad: 1, detalle: '', importe: formatoDinero.format(Number(e.space_price)) })
+    partidas.push({ nombre: 'Garantía', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(e.deposit_amount)) })
+    total = Number(e.space_price) + Number(e.deposit_amount)
+  }
+
+  datos.push(['Garantía a devolver', formatoDinero.format(Number(sol.amount))])
+  datos.push([esBrincolin ? 'Solicitó (Limpieza)' : 'Solicitó (cajero que recibió el salón)', sol.solicitante + ' · ' + formatoFecha.format(sol.solicitada)])
+  if (sol.reason) datos.push(['Motivo', sol.reason])
+  datos.push(['Resultado', sol.status === 'pendiente' ? 'Pendiente'
+    : (sol.status === 'aprobada' ? 'Devuelta' : 'Rechazada (garantía retenida)') + (sol.revisor ? ' por ' + sol.revisor : '')
+      + (sol.reviewed_at ? ' · ' + formatoFecha.format(sol.reviewed_at) : '')])
+  if (sol.review_comment) datos.push(['Comentario del administrador', sol.review_comment])
+
+  const [cobros] = await db.query(
+    `SELECT concept, method, amount FROM payments WHERE ${columna} = ? AND kind = 'cobro' ORDER BY id`, [objetoId]
+  )
+  const [devoluciones] = await db.query(
+    `SELECT p.concept, p.method, p.amount, u.name AS cajero
+       FROM payments p
+       JOIN cash_sessions cs ON cs.id = p.cash_session_id
+       JOIN users u ON u.id = cs.user_id
+      WHERE p.approval_request_id = ? AND p.kind = 'devolucion' ORDER BY p.id`, [id]
+  )
+  const pagos = cobros.map((p) => (CONCEPTOS[p.concept] || p.concept) + ' · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount)))
+  devoluciones.forEach((p) => pagos.push('Devolución · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount)) + ' · caja de ' + p.cajero))
+
+  return res.json({
+    ok: true,
+    titulo: esBrincolin ? 'Detalles de la garantía de la renta' : 'Detalles de la garantía del evento',
+    datos,
+    encabezadoPartidas: 'Concepto',
+    partidas,
+    totalEtiqueta: 'Total (precio + garantía)',
+    total: formatoDinero.format(total),
+    pagos
   })
 }
 

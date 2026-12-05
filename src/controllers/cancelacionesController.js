@@ -1,6 +1,6 @@
 const conexion = require('../database/db')
 const { leerMonto, resumenSesion } = require('../utils/caja')
-const { hoyMexico } = require('../utils/fechas')
+const { hoyMexico, sumarDias } = require('../utils/fechas')
 const { pagadoNeto, repartir } = require('../utils/cancelaciones')
 
 // Version con promesas del pool, igual que en los demas controladores
@@ -40,6 +40,18 @@ const formatoFecha = (() => {
     return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
   }
 })()
+// AAAA-MM-DD en hora de Mexico (para el filtro por fechas del navegador)
+const formatoDia = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  }
+})()
+const CONCEPTOS = {
+  renta_brincolin: 'Renta de brincolín', anticipo_evento: 'Anticipo del evento', saldo_evento: 'Saldo del evento',
+  pago_total_evento: 'Pago total del evento', garantia: 'Garantía', comanda: 'Comanda'
+}
 const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 
 
@@ -178,19 +190,25 @@ exports.listar = async (req, res) => {
     })
   }
 
+  // Historico: ultimos 365 dias (el filtro por fechas se aplica en el navegador, como en caja)
   const [resueltas] = await db.query(
     `SELECT ar.id, ar.type, ar.status, ar.reason, ar.review_comment, ar.reviewed_at, ar.amount,
             COALESCE(ar.rental_id, ar.event_id) AS folio, s.name AS salon,
+            COALESCE(cr.name, ce.name) AS cliente,
             solicitante.name AS solicitante, revisor.name AS revisor
        FROM approval_requests ar
        JOIN users solicitante ON solicitante.id = ar.requested_by
        LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+       LEFT JOIN bouncer_rentals r ON r.id = ar.rental_id
+       LEFT JOIN customers cr ON cr.id = r.customer_id
        LEFT JOIN events ev ON ev.id = ar.event_id
+       LEFT JOIN customers ce ON ce.id = ev.customer_id
        LEFT JOIN spaces s ON s.id = ev.space_id
       WHERE ar.status <> 'pendiente' AND ar.type IN (?)
+        AND ar.reviewed_at >= ?
       ORDER BY ar.reviewed_at DESC, ar.id DESC
-      LIMIT 15`,
-    [TIPOS]
+      LIMIT 2000`,
+    [TIPOS, sumarDias(hoyMexico(), -365)]
   )
 
   const [cajas] = await db.query(
@@ -206,6 +224,9 @@ exports.listar = async (req, res) => {
     pendientes: filas,
     cajas: cajas.map((c) => ({ id: c.id, cajero: c.cajero, abierta: formatoFecha.format(c.opened_at) })),
     resueltas: resueltas.map((r) => ({
+      id: r.id,
+      dia: r.reviewed_at ? formatoDia.format(r.reviewed_at) : '',
+      cliente: r.cliente || '',
       tipo: r.type === 'cancelacion_renta' ? 'Renta de brincolín' : 'Evento · ' + r.salon,
       folio: String(r.folio).padStart(6, '0'),
       estado: r.status,
@@ -218,6 +239,109 @@ exports.listar = async (req, res) => {
     })),
     mensajeOk: MENSAJES_OK[req.query.ok] || '',
     mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+// GET /cancelaciones/:id/detalle   (JSON: lo pide el boton "Detalles" de las resueltas)
+// Resumen de la venta (renta o evento) a la que pertenece la cancelacion.
+exports.detalle = async (req, res) => {
+  const id = Number(req.params.id)
+  const [sols] = await db.query(
+    `SELECT ar.id, ar.type, ar.status, ar.reason, ar.review_comment, ar.amount, ar.created_at AS solicitada,
+            ar.reviewed_at, ar.rental_id, ar.event_id,
+            solicitante.name AS solicitante, revisor.name AS revisor
+       FROM approval_requests ar
+       JOIN users solicitante ON solicitante.id = ar.requested_by
+       LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+      WHERE ar.id = ? AND ar.type IN (?)`,
+    [id, TIPOS]
+  )
+  if (sols.length === 0) return res.status(404).json({ ok: false, error: 'La solicitud no existe' })
+  const sol = sols[0]
+  const esRenta = sol.type === 'cancelacion_renta'
+  const columna = esRenta ? 'rental_id' : 'event_id'
+  const objetoId = esRenta ? sol.rental_id : sol.event_id
+
+  const datos = []
+  const partidas = []
+  let total = 0
+
+  if (esRenta) {
+    const [filas] = await db.query(
+      `SELECT r.price, r.deposit_amount, r.delivery_address, r.status, r.created_at,
+              DATE_FORMAT(COALESCE(bk.booking_date, r.cancelled_date), '%d/%m/%Y') AS fecha,
+              COALESCE(b.name, bc.name) AS brincolin,
+              c.name AS cliente, c.phone, cajero.name AS cajero
+         FROM bouncer_rentals r
+         JOIN customers c ON c.id = r.customer_id
+         JOIN users cajero ON cajero.id = r.created_by
+         LEFT JOIN bouncer_bookings bk ON bk.rental_id = r.id
+         LEFT JOIN bouncers b ON b.id = bk.bouncer_id
+         LEFT JOIN bouncers bc ON bc.id = r.cancelled_bouncer_id
+        WHERE r.id = ?`, [objetoId]
+    )
+    if (filas.length === 0) return res.status(404).json({ ok: false, error: 'La renta ya no existe' })
+    const r = filas[0]
+    datos.push(['Renta', '#' + String(objetoId).padStart(6, '0')])
+    datos.push(['Cliente', r.cliente + ' · ' + r.phone])
+    datos.push(['Brincolín', r.brincolin || '—'])
+    datos.push(['Fecha de la renta', r.fecha || '—'])
+    datos.push(['Dirección de entrega', r.delivery_address])
+    datos.push(['Vendió (cajero)', r.cajero])
+    datos.push(['Fecha de venta', formatoFecha.format(r.created_at)])
+    partidas.push({ nombre: 'Renta del brincolín', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.price)) })
+    partidas.push({ nombre: 'Garantía', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(r.deposit_amount)) })
+    total = Number(r.price) + Number(r.deposit_amount)
+  } else {
+    const [filas] = await db.query(
+      `SELECT ev.space_price, ev.deposit_amount, ev.status, ev.created_at, ev.notes,
+              DATE_FORMAT(ev.event_date, '%d/%m/%Y') AS fecha,
+              s.name AS salon, c.name AS cliente, c.phone, cajero.name AS cajero
+         FROM events ev
+         JOIN customers c ON c.id = ev.customer_id
+         JOIN spaces s ON s.id = ev.space_id
+         JOIN users cajero ON cajero.id = ev.created_by
+        WHERE ev.id = ?`, [objetoId]
+    )
+    if (filas.length === 0) return res.status(404).json({ ok: false, error: 'El evento ya no existe' })
+    const e = filas[0]
+    datos.push(['Evento', '#' + String(objetoId).padStart(6, '0')])
+    datos.push(['Responsable', e.cliente + ' · ' + e.phone])
+    datos.push(['Salón', e.salon])
+    datos.push(['Fecha del evento', e.fecha])
+    datos.push(['Vendió (cajero)', e.cajero])
+    datos.push(['Fecha de venta', formatoFecha.format(e.created_at)])
+    if (e.notes) datos.push(['Nota', e.notes])
+    partidas.push({ nombre: 'Salón ' + e.salon, cantidad: 1, detalle: '', importe: formatoDinero.format(Number(e.space_price)) })
+    partidas.push({ nombre: 'Garantía', cantidad: 1, detalle: '', importe: formatoDinero.format(Number(e.deposit_amount)) })
+    total = Number(e.space_price) + Number(e.deposit_amount)
+  }
+
+  datos.push(['Solicitó la cancelación', sol.solicitante + ' · ' + formatoFecha.format(sol.solicitada)])
+  datos.push(['Motivo', sol.reason])
+  datos.push(['Resultado', (sol.status === 'aprobada' ? 'Aprobada' : 'Rechazada') + (sol.revisor ? ' por ' + sol.revisor : '')
+    + (sol.reviewed_at ? ' · ' + formatoFecha.format(sol.reviewed_at) : '')])
+  if (sol.review_comment) datos.push(['Comentario del administrador', sol.review_comment])
+
+  // Cobros de la renta/evento y la devolucion que se hizo al aprobar esta cancelacion
+  const [cobros] = await db.query(
+    `SELECT concept, method, amount FROM payments WHERE ${columna} = ? AND kind = 'cobro' ORDER BY id`, [objetoId]
+  )
+  const [devoluciones] = await db.query(
+    `SELECT concept, method, amount FROM payments WHERE approval_request_id = ? AND kind = 'devolucion' ORDER BY id`, [id]
+  )
+  const pagos = cobros.map((p) => (CONCEPTOS[p.concept] || p.concept) + ' · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount)))
+  devoluciones.forEach((p) => pagos.push('Devolución · ' + p.method + ' · ' + formatoDinero.format(Number(p.amount))))
+
+  return res.json({
+    ok: true,
+    titulo: esRenta ? 'Detalles de la renta' : 'Detalles del evento',
+    datos,
+    encabezadoPartidas: 'Concepto',
+    partidas,
+    totalEtiqueta: 'Total (precio + garantía)',
+    total: formatoDinero.format(total),
+    pagos
   })
 }
 

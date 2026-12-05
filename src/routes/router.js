@@ -131,14 +131,17 @@ router.post('/comandas/:id/solicitar-cancelacion', cajaComida, solicitudesContro
 router.get('/solicitudes', soloAdmin, solicitudesController.listar)
 router.post('/solicitudes/:id/aprobar', soloAdmin, solicitudesController.aprobar)
 router.post('/solicitudes/:id/rechazar', soloAdmin, solicitudesController.rechazar)
+router.get('/solicitudes/:id/detalle', soloAdmin, solicitudesController.detalle)
 
 router.get('/cancelaciones', soloAdmin, cancelacionesController.listar)
 router.post('/cancelaciones/:id/aprobar', soloAdmin, cancelacionesController.aprobar)
 router.post('/cancelaciones/:id/rechazar', soloAdmin, cancelacionesController.rechazar)
+router.get('/cancelaciones/:id/detalle', soloAdmin, cancelacionesController.detalle)
 // Garantias y devoluciones de brincolines: solo administrador
 router.post('/garantias/salones/:id/aprobar', soloAdmin, garantiasSalonesController.aprobar)
 router.post('/garantias/salones/:id/rechazar', soloAdmin, garantiasSalonesController.rechazar)
 router.get('/garantias', soloAdmin, garantiasController.mostrar)
+router.get('/garantias/:id/detalle', soloAdmin, garantiasController.detalle) 
 router.post('/garantias/:id/aprobar', soloAdmin, garantiasController.aprobar)
 router.post('/garantias/:id/rechazar', soloAdmin, garantiasController.rechazar)
 router.post('/garantias/danos/:id/decidir', soloAdmin, garantiasController.decidirDano)

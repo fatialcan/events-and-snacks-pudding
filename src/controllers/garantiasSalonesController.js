@@ -1,5 +1,6 @@
 const conexion = require('../database/db')
 const { aCentavos, resumenSesion } = require('../utils/caja')
+const { hoyMexico, sumarDias } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -12,6 +13,14 @@ const formatoFecha = (() => {
   }
 })()
 const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+// AAAA-MM-DD en hora de Mexico (para el filtro por fechas del navegador)
+const formatoDia = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  }
+})()
 
 // =====================================================================================
 // GARANTIAS DE SALONES (sprint 7, HU-32)
@@ -63,8 +72,10 @@ async function datosPestana(cx) {
        JOIN customers c ON c.id = e.customer_id
        LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
       WHERE ar.type = 'devolucion_garantia_evento' AND ar.status <> 'pendiente'
+        AND ar.reviewed_at >= ?
       ORDER BY ar.reviewed_at DESC, ar.id DESC
-      LIMIT 50`
+      LIMIT 2000`,
+    [sumarDias(hoyMexico(), -365)]   // historico: ultimos 365 dias (se filtra por fechas en el navegador)
   )
 
   return {
@@ -80,6 +91,8 @@ async function datosPestana(cx) {
       fecha: formatoFecha.format(s.created_at)
     })),
     resueltas: resueltas.map((r) => ({
+      id: r.id,
+      dia: r.reviewed_at ? formatoDia.format(r.reviewed_at) : '',
       evento: r.evento,
       salon: r.salon,
       responsable: r.responsable,

@@ -14,6 +14,13 @@
   #pestanas .area-tabs__rotulo { margin: 0 .1rem 0 .6rem; padding-left: .8rem; border-left: 1px solid var(--c-borde-fuerte); }
   #pestanas .area-tabs__rotulo:first-child { margin-left: 0; padding-left: 0; border-left: 0; }
 </style>
+<style>
+  /* Tablas de historicos: columnas de ancho fijo y texto largo recortado a 3 lineas (completo al pasar el mouse y en Detalles) */
+  .tabla-resueltas { table-layout: fixed; }
+  .tabla-resueltas th { white-space: nowrap; }
+  .tabla-resueltas td { overflow-wrap: anywhere; }
+  .celda-texto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
 <nav class="area-tabs mb-3" id="pestanas" role="tablist" aria-label="Secciones de garantías">
   <span class="area-tabs__rotulo">Garantías</span>
   <a href="#" role="tab" class="area-tab active" data-bs-toggle="tab" data-bs-target="#tab-garantias">
@@ -27,14 +34,14 @@
 
   <span class="area-tabs__rotulo">Daños</span>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-danos">
-    <i class="bi bi-exclamation-triangle"></i> Por decidir
+    <i class="bi bi-exclamation-triangle"></i> Daños al regresar
     <span class="badge <%= danos.length ? 'text-bg-danger' : 'text-bg-secondary' %> ms-1"><%= danos.length %></span>
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-afectadas">
-    <i class="bi bi-shuffle"></i> Falla del negocio
+    <i class="bi bi-shuffle"></i> Falla antes o durante el evento
   </a>
   <a href="#" role="tab" class="area-tab" data-bs-toggle="tab" data-bs-target="#tab-danados">
-    <i class="bi bi-tools"></i> Dañados
+    <i class="bi bi-tools"></i> En reparación
     <span class="badge <%= danados.length ? 'text-bg-warning' : 'text-bg-secondary' %> ms-1"><%= danados.length %></span>
   </a>
 
@@ -114,6 +121,7 @@
               </select>
             </td>
             <td class="text-center text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm" onclick="abrirDetalle('/garantias/<%= s.id %>/detalle')" title="Ver el resumen de la renta"><i class="bi bi-eye"></i></button>
               <button type="submit" form="form-<%= s.id %>" formaction="/garantias/<%= s.id %>/aprobar" class="btn btn-success btn-sm btn-aprobar">
                 <i class="bi bi-check-lg"></i> Aprobar
               </button>
@@ -132,6 +140,84 @@
     <div class="btn-group btn-group-sm">
       <button type="button" id="pend-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
       <button type="button" id="pend-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
+</div>
+
+<%# Historico: Garantías de brincolines resueltas. Filtros en el navegador (texto, resultado, rango de fechas); ultimos 365 dias %>
+<div class="card shadow-sm mb-4">
+  <div class="px-3 py-2 border-bottom fw-semibold small"><i class="bi bi-clock-history"></i> Garantías de brincolines resueltas <span class="text-muted fw-normal">(últimos 365 días)</span></div>
+  <div class="d-flex flex-wrap align-items-end gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 280px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="gbr-texto" class="form-control" placeholder="Buscar renta, cliente o brincolín…">
+    </div>
+    <select id="gbr-estado" class="form-select form-select-sm" style="max-width: 170px;">
+      <option value="">Todas</option>
+      <option value="aprobada">Devueltas</option>
+      <option value="rechazada">Rechazadas</option>
+    </select>
+    <div>
+      <label class="form-label small text-muted mb-0" for="gbr-desde">Desde</label>
+      <input type="date" id="gbr-desde" class="form-control form-control-sm">
+    </div>
+    <div>
+      <label class="form-label small text-muted mb-0" for="gbr-hasta">Hasta</label>
+      <input type="date" id="gbr-hasta" class="form-control form-control-sm">
+    </div>
+    <button type="button" id="gbr-limpiar" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Limpiar</button>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 tabla-resueltas">
+      <colgroup>
+        <col style="width: 9%"><col style="width: 19%"><col style="width: 10%"><col style="width: 10%">
+        <col style="width: 16%"><col style="width: 13%"><col style="width: 14%"><col style="width: 9%">
+      </colgroup>
+      <thead class="table-light">
+        <tr>
+          <th>Renta</th>
+          <th>Cliente / Brincolín</th>
+          <th>Resultado</th>
+          <th class="text-end">Monto</th>
+          <th>Medio / Caja</th>
+          <th>Resolvió</th>
+          <th>Comentario</th>
+          <th class="text-center">Detalles</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (resueltasBr.length === 0) { %>
+          <tr><td colspan="8" class="text-center text-muted py-3">Todavía no hay garantías resueltas</td></tr>
+        <% } %>
+        <% resueltasBr.forEach(r => { %>
+          <tr class="fila-gbr" data-estado="<%= r.aprobada ? 'aprobada' : 'rechazada' %>" data-dia="<%= r.dia %>"
+              data-buscar="<%= ('#' + String(r.renta).padStart(6, '0') + ' ' + r.renta + ' ' + r.cliente + ' ' + r.brincolin + ' ' + r.caja + ' ' + r.revisor).toLowerCase() %>">
+            <td class="fw-bold text-nowrap">#<%= String(r.renta).padStart(6, '0') %></td>
+            <td><div class="fw-semibold celda-texto"><%= r.cliente %></div><div class="small text-muted celda-texto"><%= r.brincolin %></div></td>
+            <td>
+              <% if (r.aprobada) { %><span class="badge text-bg-success">Devuelta</span>
+              <% } else { %><span class="badge text-bg-danger"><%= 'Rechazada' %></span><% } %>
+            </td>
+            <td class="text-end text-nowrap"><%= r.monto %></td>
+            <td class="small text-capitalize"><%= r.aprobada ? (r.metodo + ' · caja de ' + r.caja) : '—' %></td>
+            <td class="small"><div class="celda-texto"><%= r.revisor %></div><span class="text-muted"><%= r.fecha %></span></td>
+            <td class="small"><div class="celda-texto" title="<%= r.comentario %>"><%= r.comentario || '—' %></div></td>
+            <td class="text-center">
+              <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" onclick="abrirDetalle('/garantias/<%= r.id %>/detalle')" title="Ver el resumen de la venta">
+                <i class="bi bi-eye"></i> Detalles
+              </button>
+            </td>
+          </tr>
+        <% }) %>
+        <tr id="gbr-sin" class="d-none"><td colspan="8" class="text-center text-muted py-3">Ninguna garantía coincide con el filtro</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <small class="text-muted" id="gbr-resumen"></small>
+    <div class="btn-group btn-group-sm">
+      <button type="button" id="gbr-ant" class="btn btn-outline-secondary"><i class="bi bi-chevron-left"></i></button>
+      <button type="button" id="gbr-sig" class="btn btn-outline-secondary"><i class="bi bi-chevron-right"></i></button>
     </div>
   </div>
 </div>
@@ -204,6 +290,7 @@
               </select>
             </td>
             <td class="text-center text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm" onclick="abrirDetalle('/garantias/<%= s.id %>/detalle')" title="Ver el resumen del evento"><i class="bi bi-eye"></i></button>
               <button type="submit" form="form-salon-<%= s.id %>" formaction="/garantias/salones/<%= s.id %>/aprobar" class="btn btn-success btn-sm btn-aprobar">
                 <i class="bi bi-check-lg"></i> Aprobar
               </button>
@@ -226,12 +313,35 @@
   </div>
 </div>
 
-<%# Ya resueltas (las ultimas 50) %>
-<% if (salones.resueltas.length > 0) { %>
+<%# Historico: Garantías de salones resueltas. Filtros en el navegador (texto, resultado, rango de fechas); ultimos 365 dias %>
 <div class="card shadow-sm mb-4">
-  <div class="px-3 py-2 border-bottom fw-semibold small"><i class="bi bi-clock-history"></i> Resueltas recientemente</div>
+  <div class="px-3 py-2 border-bottom fw-semibold small"><i class="bi bi-clock-history"></i> Garantías de salones resueltas <span class="text-muted fw-normal">(últimos 365 días)</span></div>
+  <div class="d-flex flex-wrap align-items-end gap-2 p-3 border-bottom">
+    <div class="input-group input-group-sm" style="max-width: 280px;">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" id="salres-texto" class="form-control" placeholder="Buscar evento, salón o responsable…">
+    </div>
+    <select id="salres-estado" class="form-select form-select-sm" style="max-width: 170px;">
+      <option value="">Todas</option>
+      <option value="aprobada">Devueltas</option>
+      <option value="rechazada">Retenidas</option>
+    </select>
+    <div>
+      <label class="form-label small text-muted mb-0" for="salres-desde">Desde</label>
+      <input type="date" id="salres-desde" class="form-control form-control-sm">
+    </div>
+    <div>
+      <label class="form-label small text-muted mb-0" for="salres-hasta">Hasta</label>
+      <input type="date" id="salres-hasta" class="form-control form-control-sm">
+    </div>
+    <button type="button" id="salres-limpiar" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Limpiar</button>
+  </div>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+    <table class="table table-sm align-middle mb-0 tabla-resueltas">
+      <colgroup>
+        <col style="width: 9%"><col style="width: 19%"><col style="width: 10%"><col style="width: 10%">
+        <col style="width: 16%"><col style="width: 13%"><col style="width: 14%"><col style="width: 9%">
+      </colgroup>
       <thead class="table-light">
         <tr>
           <th>Evento</th>
@@ -241,23 +351,34 @@
           <th>Medio / Caja</th>
           <th>Resolvió</th>
           <th>Comentario</th>
+          <th class="text-center">Detalles</th>
         </tr>
       </thead>
       <tbody>
+        <% if (salones.resueltas.length === 0) { %>
+          <tr><td colspan="8" class="text-center text-muted py-3">Todavía no hay garantías resueltas</td></tr>
+        <% } %>
         <% salones.resueltas.forEach(r => { %>
-          <tr class="fila-salon-res">
+          <tr class="fila-salon-res" data-estado="<%= r.aprobada ? 'aprobada' : 'rechazada' %>" data-dia="<%= r.dia %>"
+              data-buscar="<%= ('#' + String(r.evento).padStart(6, '0') + ' ' + r.evento + ' ' + r.salon + ' ' + r.responsable + ' ' + r.caja + ' ' + r.revisor).toLowerCase() %>">
             <td class="fw-bold text-nowrap">#<%= String(r.evento).padStart(6, '0') %></td>
-            <td><div class="fw-semibold"><%= r.salon %></div><div class="small text-muted"><%= r.responsable %></div></td>
+            <td><div class="fw-semibold celda-texto"><%= r.salon %></div><div class="small text-muted celda-texto"><%= r.responsable %></div></td>
             <td>
               <% if (r.aprobada) { %><span class="badge text-bg-success">Devuelta</span>
-              <% } else { %><span class="badge text-bg-danger">Retenida</span><% } %>
+              <% } else { %><span class="badge text-bg-danger"><%= 'Retenida' %></span><% } %>
             </td>
             <td class="text-end text-nowrap"><%= r.monto %></td>
-            <td class="small"><%= r.aprobada ? (r.metodo + ' · caja de ' + r.caja) : '—' %></td>
-            <td class="small text-nowrap"><%= r.revisor %><br><span class="text-muted"><%= r.fecha %></span></td>
-            <td class="small"><%= r.comentario || '—' %></td>
+            <td class="small text-capitalize"><%= r.aprobada ? (r.metodo + ' · caja de ' + r.caja) : '—' %></td>
+            <td class="small"><div class="celda-texto"><%= r.revisor %></div><span class="text-muted"><%= r.fecha %></span></td>
+            <td class="small"><div class="celda-texto" title="<%= r.comentario %>"><%= r.comentario || '—' %></div></td>
+            <td class="text-center">
+              <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" onclick="abrirDetalle('/garantias/<%= r.id %>/detalle')" title="Ver el resumen de la venta">
+                <i class="bi bi-eye"></i> Detalles
+              </button>
+            </td>
           </tr>
         <% }) %>
+        <tr id="salres-sin" class="d-none"><td colspan="8" class="text-center text-muted py-3">Ninguna garantía coincide con el filtro</td></tr>
       </tbody>
     </table>
   </div>
@@ -269,11 +390,15 @@
     </div>
   </div>
 </div>
-<% } %>
 </div>
 
 <div class="tab-pane fade" id="tab-danos">
 <div class="card shadow-sm mb-4">
+  <div class="p-3 border-bottom small text-muted">
+    <i class="bi bi-info-circle"></i> Limpieza reportó un daño al recibir el brincolín de vuelta. Decide de quién fue:
+    <strong>del cliente</strong> (se retiene la garantía y, si el costo la supera, se cobra la diferencia) o
+    <strong>del negocio</strong> (se devuelve la garantía completa y no se cobra nada).
+  </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
@@ -290,7 +415,7 @@
       </thead>
       <tbody>
         <% if (danos.length === 0) { %>
-          <tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-check2-circle"></i> No hay daños por decidir</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-check2-circle"></i> No hay daños por revisar</td></tr>
         <% } %>
         <% danos.forEach(d => { %>
           <tr class="fila-dano" data-garantia="<%= d.garantia %>" data-form="dano-<%= d.renta %>">
@@ -358,7 +483,7 @@
       <span class="input-group-text"><i class="bi bi-search"></i></span>
       <input type="search" id="afe-buscar" class="form-control" placeholder="Buscar folio, cliente o brincolín…">
     </div>
-    <small class="text-muted align-self-center">Rentas agendadas de hoy en adelante. Al atender, el brincolín que falló queda como dañado.</small>
+    <small class="text-muted align-self-center">Para cuando el brincolín falla antes del evento, al instalarlo o durante la fiesta (rentas agendadas del día de hoy en adelante). Elige otro brincolín o devuelve el pago completo; el que falló pasa a reparación.</small>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -439,6 +564,9 @@
 
 <div class="tab-pane fade" id="tab-danados">
 <div class="card shadow-sm mb-4">
+  <div class="p-3 border-bottom small text-muted">
+    <i class="bi bi-info-circle"></i> Brincolines que no se pueden rentar hasta que se reparen. Cuando Limpieza avise que ya quedó, márcalo como reparado para que vuelva a estar disponible.
+  </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
@@ -511,11 +639,19 @@
       <option value="pago_completo">Pago completo devuelto</option>
     </select>
     <select id="hist-periodo" class="form-select form-select-sm" style="max-width: 170px;">
-      <option value="">Todo el tiempo</option>
-      <option value="1">Hoy</option>
+      <option value="" hidden>Rango de fechas</option>
+      <option value="1" selected>Hoy</option>
       <option value="7">Últimos 7 días</option>
       <option value="30">Últimos 30 días</option>
     </select>
+    <%# Rango de fechas especifico: al elegir una fecha se deja de usar el periodo rapido (y al revés) %>
+    <div class="d-flex align-items-center gap-1">
+      <label class="small text-muted mb-0" for="hist-desde">Desde</label>
+      <input type="date" id="hist-desde" class="form-control form-control-sm" style="max-width: 150px;">
+      <label class="small text-muted mb-0 ms-1" for="hist-hasta">Hasta</label>
+      <input type="date" id="hist-hasta" class="form-control form-control-sm" style="max-width: 150px;">
+    </div>
+    <button type="button" id="hist-limpiar" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Limpiar</button>
   </div>
   <div class="table-responsive">
     <table class="table table-hover table-sm align-middle mb-0">
@@ -530,7 +666,7 @@
           <tr><td colspan="6" class="text-center text-muted py-4">Todavía no hay casos resueltos</td></tr>
         <% } %>
         <% historial.forEach(h => { %>
-          <tr class="fila-resuelta" data-tipo="<%= h.tipo %>" data-ts="<%= h.ts %>" data-monto="<%= h.monto %>" data-sentido="<%= h.sentido %>"
+          <tr class="fila-resuelta" data-tipo="<%= h.tipo %>" data-ts="<%= h.ts %>" data-dia="<%= h.dia %>" data-monto="<%= h.monto %>" data-sentido="<%= h.sentido %>"
               data-buscar="<%= ('#' + String(h.renta).padStart(6, '0') + ' ' + h.renta + ' ' + h.cliente + ' ' + h.brincolin + ' ' + h.caja).toLowerCase() %>"
               data-etiqueta="<%= h.etiqueta %>" data-clase="<%= h.clase %>" data-folio="#<%= String(h.renta).padStart(6, '0') %>"
               data-cliente="<%= h.cliente %>" data-brincolin="<%= h.brincolin %>" data-fecha="<%= h.fecha %>"
@@ -595,6 +731,7 @@
 </div>
 
 <%- include('partials/layout-fin') %>
+<%- include('partials/modal-detalle') %>
 <script>
   <% if (mensajeOk) { %>
     Swal.fire({ icon: 'success', title: <%- JSON.stringify(mensajeOk) %>, timer: 1800, showConfirmButton: false })
@@ -661,9 +798,32 @@
   }
   salBuscar.addEventListener('input', filtrarSal)
   salMedio.addEventListener('change', filtrarSal)
-  if (document.getElementById('salres-resumen')) {
-    crearPaginador(Array.from(document.querySelectorAll('.fila-salon-res')), 'salres')
+  // Historicos de garantias (brincolines y salones): texto + resultado + rango de fechas (el dia viene en hora de Mexico)
+  function filtroHistorico(prefijo, clase) {
+    const texto = document.getElementById(prefijo + '-texto')
+    const estado = document.getElementById(prefijo + '-estado')
+    const desde = document.getElementById(prefijo + '-desde')
+    const hasta = document.getElementById(prefijo + '-hasta')
+    const filas = Array.from(document.querySelectorAll('.' + clase))
+    const aplicar = crearPaginador(filas, prefijo,
+      f => (!texto.value.trim() || f.dataset.buscar.includes(texto.value.trim().toLowerCase()))
+        && (!estado.value || f.dataset.estado === estado.value)
+        && (!desde.value || f.dataset.dia >= desde.value)
+        && (!hasta.value || f.dataset.dia <= hasta.value))
+    function filtrar() {
+      hasta.min = desde.value || ''
+      desde.max = hasta.value || ''
+      const total = aplicar(true)
+      document.getElementById(prefijo + '-sin').classList.toggle('d-none', total > 0 || filas.length === 0)
+    }
+    ;[texto, estado, desde, hasta].forEach(el => el.addEventListener(el === texto ? 'input' : 'change', filtrar))
+    document.getElementById(prefijo + '-limpiar').addEventListener('click', () => {
+      texto.value = ''; estado.value = ''; desde.value = ''; hasta.value = ''
+      filtrar()
+    })
   }
+  filtroHistorico('gbr', 'fila-gbr')
+  filtroHistorico('salres', 'fila-salon-res')
 
   crearPaginador(Array.from(document.querySelectorAll('.fila-dano')), 'dano')
   const buscarAfe = document.getElementById('afe-buscar')
@@ -676,10 +836,14 @@
   const histBuscar = document.getElementById('hist-buscar')
   const histTipo = document.getElementById('hist-tipo')
   const histPeriodo = document.getElementById('hist-periodo')
+  const histDesde = document.getElementById('hist-desde')
+  const histHasta = document.getElementById('hist-hasta')
   const pasaHist = f => {
     const texto = histBuscar.value.trim().toLowerCase()
     if (texto && !f.dataset.buscar.includes(texto)) return false
     if (histTipo.value && f.dataset.tipo !== histTipo.value) return false
+    if (histDesde.value && f.dataset.dia < histDesde.value) return false
+    if (histHasta.value && f.dataset.dia > histHasta.value) return false
     if (histPeriodo.value) {
       const dias = Number(histPeriodo.value)
       const desde = new Date(); desde.setHours(0, 0, 0, 0); desde.setDate(desde.getDate() - (dias - 1))
@@ -724,7 +888,20 @@
 
   histBuscar.addEventListener('input', actualizarHist)
   histTipo.addEventListener('change', actualizarHist)
-  histPeriodo.addEventListener('change', actualizarHist)
+  // Periodo rapido y rango de fechas no se mezclan: elegir uno limpia el otro
+  histPeriodo.addEventListener('change', () => { if (histPeriodo.value) { histDesde.value = ''; histHasta.value = '' } actualizarHist() })
+  ;[histDesde, histHasta].forEach(el => el.addEventListener('change', () => {
+    // Con fechas elegidas el periodo rapido se deja en "Rango de fechas"; sin fechas se vuelve a "Hoy"
+    histPeriodo.value = (histDesde.value || histHasta.value) ? '' : '1'
+    histHasta.min = histDesde.value || ''
+    histDesde.max = histHasta.value || ''
+    actualizarHist()
+  }))
+  document.getElementById('hist-limpiar').addEventListener('click', () => {
+    histBuscar.value = ''; histTipo.value = ''; histPeriodo.value = '1'; histDesde.value = ''; histHasta.value = ''
+    histHasta.min = ''; histDesde.max = ''
+    actualizarHist()
+  })
   actualizarHist()
 
   // Recordar la pestaña abierta: al aprobar/decidir la pagina se recarga y vuelves a la misma
@@ -738,7 +915,7 @@
       b.addEventListener('shown.bs.tab', () => sessionStorage.setItem('pestanaGarantias', b.dataset.bsTarget)))
   } catch (error) { /* sin almacenamiento: queda en la primera pestaña */ }
 
-  // ---- Daños por decidir ----
+  // ---- Daños al regresar (por decidir de quién fueron) ----
 
   // El costo solo se captura si el daño fue del cliente
   document.querySelectorAll('.fila-dano').forEach(fila => {

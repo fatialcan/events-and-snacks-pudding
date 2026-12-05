@@ -1,0 +1,52 @@
+<%# Ventana "Detalles" reutilizable (admin). Se incluye DESPUES de layout-fin (usa bootstrap).
+    Uso:  abrirDetalle('/solicitudes/12/detalle')
+    La ruta devuelve JSON: { ok, titulo, datos: [[etiqueta, valor]], encabezadoPartidas?, partidas: [{nombre, cantidad, detalle, importe}], totalEtiqueta?, total, pagos: [texto] }
+    Cualquier bloque puede venir vacio y simplemente no se dibuja. %>
+<div class="modal fade" id="modal-detalle" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-receipt"></i> <span id="detalle-titulo">Detalles</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body" id="detalle-cuerpo"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  function abrirDetalle(url) {
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-detalle'))
+    const cuerpo = document.getElementById('detalle-cuerpo')
+    cuerpo.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span> Cargando…</div>'
+    modal.show()
+
+    const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(r => r.json())
+      .then(d => {
+        if (!d.ok) { cuerpo.innerHTML = '<div class="alert alert-warning mb-0">' + esc(d.error || 'No se pudo cargar') + '</div>'; return }
+        document.getElementById('detalle-titulo').textContent = d.titulo || 'Detalles'
+        let html = ''
+        if (d.datos && d.datos.length) {
+          html += '<dl class="row mb-3 small">' + d.datos.map(f =>
+            '<dt class="col-5 text-muted fw-normal">' + esc(f[0]) + '</dt><dd class="col-7 mb-1 fw-semibold">' + esc(f[1]) + '</dd>').join('') + '</dl>'
+        }
+        if (d.partidas && d.partidas.length) {
+          html += '<table class="table table-sm align-middle mb-2"><thead class="table-light"><tr><th>' + esc(d.encabezadoPartidas || 'Platillo') + '</th><th class="text-center">Cant.</th><th class="text-end">Importe</th></tr></thead><tbody>'
+            + d.partidas.map(p => '<tr><td>' + esc(p.nombre) + (p.detalle ? '<div class="small text-muted">' + esc(p.detalle) + '</div>' : '')
+              + '</td><td class="text-center">' + esc(p.cantidad) + '</td><td class="text-end">' + esc(p.importe) + '</td></tr>').join('')
+            + '</tbody></table>'
+        }
+        if (d.total) html += '<div class="d-flex justify-content-between fw-bold border-top pt-2 mb-3"><span>' + esc(d.totalEtiqueta || 'Total de la comida') + '</span><span>' + esc(d.total) + '</span></div>'
+        if (d.pagos && d.pagos.length) {
+          html += '<div class="small text-muted mb-1">Movimientos de dinero</div><ul class="list-unstyled small mb-0 text-capitalize">'
+            + d.pagos.map(p => '<li><i class="bi bi-cash-coin"></i> ' + esc(p) + '</li>').join('') + '</ul>'
+        }
+        cuerpo.innerHTML = html || '<div class="text-muted">Sin información.</div>'
+      })
+      .catch(() => { cuerpo.innerHTML = '<div class="alert alert-danger mb-0">No se pudo cargar el detalle. Intenta de nuevo.</div>' })
+  }
+</script>

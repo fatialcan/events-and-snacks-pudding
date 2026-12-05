@@ -1,6 +1,7 @@
 const conexion = require('../database/db')
 const { aCentavos, sesionAbierta, resumenSesion } = require('../utils/caja')
 const { cuentasEvento, repartirDevolucion, fueraDePlazo, PLAZO_CANCELAR_HORAS } = require('../utils/eventos')
+const { hoyMexico, sumarDias } = require('../utils/fechas')
 
 // Version con promesas del pool, igual que en los demas controladores
 const db = conexion.promise()
@@ -27,6 +28,14 @@ const formatoFecha = (() => {
     return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Mexico_City' })
   } catch (error) {
     return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+  }
+})()
+// AAAA-MM-DD en hora de Mexico (para el filtro por fechas del navegador)
+const formatoDia = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' })
+  } catch (error) {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
   }
 })()
 const formatoDinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
@@ -118,9 +127,11 @@ exports.listar = async (req, res) => {
       WHERE ar.status = 'pendiente' AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')
       ORDER BY ar.created_at ASC, ar.id ASC`
   )
+  // Historico: ultimos 365 dias (el filtro por fechas se aplica en el navegador, como en caja)
   const [resueltas] = await db.query(
     `SELECT ar.id, ar.status, ar.reason, ar.review_comment, ar.reviewed_at,
             ar.amount, o.id AS comanda, o.type AS tipo_comanda, s.name AS salon,
+            o.customer_name, cl.name AS responsable,
             solicitante.name AS solicitante, revisor.name AS revisor
        FROM approval_requests ar
        JOIN orders o ON o.id = ar.order_id
@@ -128,9 +139,12 @@ exports.listar = async (req, res) => {
        LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
        LEFT JOIN events ev ON ev.id = o.event_id
        LEFT JOIN spaces s ON s.id = ev.space_id
+       LEFT JOIN customers cl ON cl.id = ev.customer_id
       WHERE ar.status <> 'pendiente' AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')
+        AND ar.reviewed_at >= ?
       ORDER BY ar.reviewed_at DESC, ar.id DESC
-      LIMIT 15`
+      LIMIT 2000`,
+    [sumarDias(hoyMexico(), -365)]
   )
 
   const destino = (r) => {
@@ -192,6 +206,9 @@ exports.listar = async (req, res) => {
         ORDER BY cs.opened_at ASC`
     ))[0].map((c) => ({ id: c.id, cajero: c.cajero, abierta: formatoFecha.format(c.opened_at) })),
     resueltas: resueltas.map((r) => ({
+      id: r.id,
+      dia: r.reviewed_at ? formatoDia.format(r.reviewed_at) : '',
+      cliente: r.tipo_comanda === 'evento' ? r.responsable : r.customer_name,
       comanda: r.comanda,
       destino: r.tipo_comanda === 'evento' ? 'Evento · ' + r.salon : '',
       monto: r.amount === null ? '' : formatoDinero.format(Number(r.amount)),
@@ -204,6 +221,96 @@ exports.listar = async (req, res) => {
     })),
     mensajeOk: MENSAJES_OK[req.query.ok] || '',
     mensajeError: MENSAJES_ERROR[req.query.error] || ''
+  })
+}
+
+
+// GET /solicitudes/:id/detalle   (JSON: lo pide el boton "Detalles" de las resueltas)
+// Resumen de la venta a la que pertenece la solicitud: quien compro, que, cuanto, como pago y
+// que cajero la vendio. Sirve para pendientes y resueltas.
+exports.detalle = async (req, res) => {
+  const id = Number(req.params.id)
+  const [filas] = await db.query(
+    `SELECT ar.id, ar.status, ar.reason, ar.review_comment, ar.amount, ar.created_at AS solicitada,
+            ar.reviewed_at, o.id AS comanda, o.type AS tipo_comanda, o.table_number, o.customer_name,
+            o.notes, o.deliver_at, o.created_at AS vendida, o.event_id,
+            s.name AS salon, cl.name AS responsable,
+            cajero.name AS cajero, solicitante.name AS solicitante, revisor.name AS revisor,
+            ${SQL_TOTAL} AS total
+       FROM approval_requests ar
+       JOIN orders o ON o.id = ar.order_id
+       JOIN users cajero ON cajero.id = o.cashier_id
+       JOIN users solicitante ON solicitante.id = ar.requested_by
+       LEFT JOIN users revisor ON revisor.id = ar.reviewed_by
+       LEFT JOIN events ev ON ev.id = o.event_id
+       LEFT JOIN spaces s ON s.id = ev.space_id
+       LEFT JOIN customers cl ON cl.id = ev.customer_id
+      WHERE ar.id = ? AND ar.type IN ('cancelacion_comanda', 'cancelacion_alimentos_evento')`,
+    [id]
+  )
+  if (filas.length === 0) return res.status(404).json({ ok: false, error: 'La solicitud no existe' })
+  const r = filas[0]
+
+  const [partidas] = await db.query(
+    `SELECT oi.quantity, oi.unit_price, p.name,
+            (SELECT COALESCE(SUM(oit.price), 0) FROM order_item_toppings oit WHERE oit.order_item_id = oi.id) AS extras,
+            (SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ', ')
+               FROM order_item_toppings oit JOIN toppings t ON t.id = oit.topping_id
+              WHERE oit.order_item_id = oi.id) AS toppings,
+            (SELECT GROUP_CONCAT(i.name ORDER BY i.name SEPARATOR ', ')
+               FROM order_item_removed_ingredients rem JOIN ingredients i ON i.id = rem.ingredient_id
+              WHERE rem.order_item_id = oi.id) AS sin
+       FROM order_items oi JOIN products p ON p.id = oi.product_id
+      WHERE oi.order_id = ? ORDER BY oi.id`,
+    [r.comanda]
+  )
+
+  // Cobro y devoluciones ligados a esta venta (los alimentos de evento se pagan con el evento)
+  const [cobros] = await db.query(
+    `SELECT method, amount FROM payments WHERE order_id = ? AND kind = 'cobro' ORDER BY id`, [r.comanda]
+  )
+  const [devoluciones] = await db.query(
+    `SELECT method, amount FROM payments WHERE approval_request_id = ? AND kind = 'devolucion' ORDER BY id`, [id]
+  )
+
+  const esEvento = r.tipo_comanda === 'evento'
+  const datos = [
+    ['Comanda', '#' + String(r.comanda).padStart(6, '0')],
+    ['Destino', esEvento ? 'Evento · ' + r.salon : (r.tipo_comanda === 'aqui' ? 'Mesa ' + r.table_number : 'Para llevar')],
+    [esEvento ? 'Responsable del evento' : 'Cliente', (esEvento ? r.responsable : r.customer_name) || '—'],
+    ['Vendió (cajero)', r.cajero],
+    ['Fecha de venta', formatoFecha.format(r.vendida)]
+  ]
+  if (esEvento && r.deliver_at) datos.push(['Entrega de alimentos', formatoFecha.format(r.deliver_at)])
+  if (r.notes) datos.push(['Nota del pedido', r.notes])
+  datos.push(['Solicitó la cancelación', r.solicitante + ' · ' + formatoFecha.format(r.solicitada)])
+  datos.push(['Motivo', r.reason])
+  datos.push(['Resultado', r.status === 'pendiente' ? 'Pendiente'
+    : (r.status === 'aprobada' ? 'Aprobada' : 'Rechazada') + (r.revisor ? ' por ' + r.revisor : '')
+      + (r.reviewed_at ? ' · ' + formatoFecha.format(r.reviewed_at) : '')])
+  if (r.review_comment) datos.push(['Comentario del administrador', r.review_comment])
+
+  const pagos = cobros.map((c) => 'Cobro ' + c.method + ' · ' + formatoDinero.format(Number(c.amount)))
+  if (esEvento && cobros.length === 0) pagos.push('Se paga junto con el evento (no tiene cobro propio)')
+  devoluciones.forEach((d) => pagos.push('Devolución ' + d.method + ' · ' + formatoDinero.format(Number(d.amount))))
+
+  return res.json({
+    ok: true,
+    titulo: 'Detalles de la venta',
+    datos,
+    partidas: partidas.map((p) => {
+      const extra = []
+      if (p.toppings) extra.push('Extras: ' + p.toppings)
+      if (p.sin) extra.push('Sin: ' + p.sin)
+      return {
+        nombre: p.name,
+        cantidad: p.quantity,
+        detalle: extra.join(' · '),
+        importe: formatoDinero.format(p.quantity * (Number(p.unit_price) + Number(p.extras)))
+      }
+    }),
+    total: formatoDinero.format(Number(r.total)),
+    pagos
   })
 }
 
