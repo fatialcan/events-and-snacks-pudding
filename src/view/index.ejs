@@ -8,11 +8,12 @@
 <% if (esAdmin) { %>
   <%# =====================  ADMINISTRADOR: DASHBOARD  ===================== %>
   <% const c = cuentas || {} %>
+  <div class="dash">
 
   <%# ---------- Saludo ---------- %>
   <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
     <div>
-      <h4 class="mb-1">Hola, <%= user.name %></h4>
+      <h4 class="dash__saludo mb-1">Hola, <%= user.name %></h4>
       <div class="text-muted small"><span class="badge badge-rol"><%= etiquetas.roles[user.role] %></span></div>
     </div>
     <div class="text-muted small"><i class="bi bi-calendar3"></i> <%= hoyTexto %></div>
@@ -105,6 +106,8 @@
       </div>
     </div>
   </div>
+
+  </div><%# /.dash %>
 
   <%# ---------- Ventanas de la agenda (se abren con los botones de arriba) ---------- %>
   <div class="modal fade" id="modal-rentas" tabindex="-1" aria-hidden="true">
@@ -213,19 +216,19 @@
       data: {
         labels: datos.etiquetas,
         datasets: datos.series.map(s => ({
-          label: s.nombre, data: s.datos, backgroundColor: colores[s.area], borderRadius: 4
+          label: s.nombre, data: s.datos, backgroundColor: colores[s.area], borderRadius: 4, maxBarThickness: 44
         }))
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: 'bottom' },
+          legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 16 } },
           tooltip: { callbacks: { label: (i) => i.dataset.label + ': $' + i.parsed.y.toLocaleString('es-MX', { minimumFractionDigits: 2 }) } }
         },
         scales: {
           x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, beginAtZero: true, ticks: { callback: (v) => '$' + v.toLocaleString('es-MX') } }
+          y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: '#F5EBCB' }, ticks: { callback: (v) => '$' + v.toLocaleString('es-MX') } }
         }
       }
     })
