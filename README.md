@@ -12,7 +12,7 @@ El negocio llevaba a mano el calendario de rentas, los anticipos, las cuotas de 
 
 - Control de acceso por roles, con permisos por área.
 - Comandas que van de caja a cocina y a entrega.
-- Agenda de brincolines y salones sin traslapes.
+- Disponibilidad por fecha: al elegir el día del evento, el cajero solo ve los brincolines y salones libres, así que no hay traslapes. El administrador ve además el estado de cada uno (libre, ocupado o no disponible).
 - Caja por cajero con corte del día.
 - Cancelaciones y devoluciones con aprobación del administrador.
 - Tickets y generación de contratos.
@@ -33,9 +33,9 @@ Proyecto individual. Realicé el levantamiento de la problemática y de los requ
 
 ## Capturas
 
-| Panel principal | Agenda de brincolines y salones |
+| Panel principal | Disponibilidad por fecha (vista del administrador) |
 |---|---|
-| ![Panel](docs/panel-principal.png) | ![Agenda](docs/agenda.png) |
+| ![Panel](docs/panel-principal.png) | ![Disponibilidad](docs/disponibilidad.png) |
 
 ## Arquitectura en Docker
 
