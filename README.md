@@ -1,8 +1,20 @@
+<div align="center">
+
 # Events and Snacks Pudding
+
+**Comida, brincolines y salones, controlados desde un solo sistema.**
+
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-000000?style=for-the-badge&logo=express&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![Bootstrap](https://img.shields.io/badge/Bootstrap-7952B3?style=for-the-badge&logo=bootstrap&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
+</div>
 
 Sistema web para un negocio de comida rápida, renta de brincolines y renta de salones para fiestas.
 
-![Panel principal](docs/panel-principal.png)
+---
 
 ## Problema
 
@@ -16,6 +28,24 @@ El negocio llevaba a mano el calendario de rentas, los anticipos, las cuotas de 
 - Caja por cajero con corte del día.
 - Cancelaciones y devoluciones con aprobación del administrador.
 - Tickets y generación de contratos.
+
+## Capturas
+
+| Inicio de sesión | Panel principal |
+|---|---|
+| ![Inicio de sesión](docs/login.png) | ![Panel principal](docs/panel-principal.png) |
+
+| Caja de comida rápida (cajero) | Salones disponibles para la fecha (cajero) |
+|---|---|
+| ![Caja de comida rápida](docs/caja-comida-rapida.png) | ![Salones del cajero](docs/salones-cajero.png) |
+
+| Historial de rentas de brincolines | Disponibilidad por fecha (administrador) |
+|---|---|
+| ![Rentas](docs/rentas.png) | ![Disponibilidad](docs/disponibilidad.png) |
+
+| Cancelaciones y devoluciones (administrador) |
+|---|
+| ![Cancelaciones](docs/cancelaciones.png) |
 
 ## Tecnologías
 
@@ -31,11 +61,7 @@ El negocio llevaba a mano el calendario de rentas, los anticipos, las cuotas de 
 
 Proyecto individual. Realicé el levantamiento de la problemática y de los requisitos funcionales y no funcionales, las historias de usuario, el diseño de la base de datos, el cronograma de sprints y el desarrollo del backend y el frontend.
 
-## Capturas
-
-| Panel principal | Disponibilidad por fecha (vista del administrador) |
-|---|---|
-| ![Panel](docs/panel-principal.png) | ![Disponibilidad](docs/disponibilidad.png) |
+---
 
 ## Arquitectura en Docker
 
@@ -102,6 +128,8 @@ Estas cuentas existen solo para probar el sistema en local; no corresponden a da
 docker compose down -v
 docker compose up --build
 ```
+
+---
 
 ## Aprendizajes
 
